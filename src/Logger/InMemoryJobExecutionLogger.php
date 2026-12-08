@@ -8,12 +8,11 @@ use DateTime;
 use DateTimeZone;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
-use Yokai\Batch\JobExecutionLogs;
 
 /**
  * Default {@see JobExecutionLoggerInterface} implementation.
  *
- * Formats log messages and accumulates them in an in-memory {@see JobExecutionLogs} string.
+ * Formats log messages and accumulates them in an in-memory string.
  * Use {@see NullJobExecutionLogger} to discard all logs, or implement
  * {@see JobExecutionLoggerInterface} yourself to write to a file, database, etc.
  */
