@@ -15,7 +15,7 @@ use Yokai\Batch\JobExecution;
  *
  * Example :
  *
- *     new CallbackScheduler([
+ *     new TimeScheduler([
  *         [new DateTimeImmutable('yesterday'), 'job.name'],
  *         [new DateTimeImmutable('yesterday'), 'job.name', ['with' => 'parameters']],
  *         [new DateTimeImmutable('yesterday'), 'job.name', [], 'job_id'],
@@ -24,7 +24,7 @@ use Yokai\Batch\JobExecution;
 final class TimeScheduler extends CallbackScheduler
 {
     /**
-     * @param list<array{0: DateTimeInterface, 1: string, 2: array<string, mixed>|null, 3: string|null}> $config
+     * @param list<array{0: DateTimeInterface, 1: string, 2?: array<string, mixed>|null, 3?: string|null}> $config
      */
     public function __construct(array $config)
     {

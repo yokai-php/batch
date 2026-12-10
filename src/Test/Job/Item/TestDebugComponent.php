@@ -75,9 +75,9 @@ abstract class TestDebugComponent implements
      */
     public function assertWasConfigured(): void
     {
-        Assert::assertTrue($this->jobExecutionProvided, 'Job execution was configured');
-        Assert::assertTrue($this->jobParametersProvided, 'Job parameters were configured');
-        Assert::assertTrue($this->summaryProvided, 'Summary was configured');
+        Assert::assertTrue($this->jobExecutionProvided, 'Job execution was not configured');
+        Assert::assertTrue($this->jobParametersProvided, 'Job parameters were not configured');
+        Assert::assertTrue($this->summaryProvided, 'Summary was not configured');
     }
 
     /**
@@ -88,9 +88,9 @@ abstract class TestDebugComponent implements
      */
     public function assertWasNotConfigured(): void
     {
-        Assert::assertFalse($this->jobExecutionProvided, 'Job execution was not configured');
-        Assert::assertFalse($this->jobParametersProvided, 'Job parameters were not configured');
-        Assert::assertFalse($this->summaryProvided, 'Summary was not configured');
+        Assert::assertFalse($this->jobExecutionProvided, 'Job execution was configured');
+        Assert::assertFalse($this->jobParametersProvided, 'Job parameters were configured');
+        Assert::assertFalse($this->summaryProvided, 'Summary was configured');
     }
 
     public function initialize(): void
@@ -112,9 +112,9 @@ abstract class TestDebugComponent implements
      */
     public function assertWasUsed(): void
     {
-        Assert::assertTrue($this->initialized, 'Element was initialized');
-        Assert::assertTrue($this->wasUsed(), 'Element was used');
-        Assert::assertTrue($this->flushed, 'Element was flushed');
+        Assert::assertTrue($this->initialized, 'Element was not initialized');
+        Assert::assertTrue($this->wasUsed(), 'Element was not used');
+        Assert::assertTrue($this->flushed, 'Element was not flushed');
     }
 
     /**
