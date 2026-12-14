@@ -99,4 +99,16 @@ final class InMemoryJobExecutionLoggerFactoryTest extends TestCase
 
         self::assertSame('', $logger->getReference());
     }
+
+    public function testDeleteHasNothingToDelete(): void
+    {
+        $factory = new InMemoryJobExecutionLoggerFactory(new SystemClock());
+        $logger = $factory->create('job-execution-id');
+        $logger->info('Logs stored with the job execution');
+
+        // the logs are the reference: they go away with the job execution
+        $factory->delete($logger->getReference());
+
+        self::assertStringContainsString('Logs stored with the job execution', $logger->getReference());
+    }
 }

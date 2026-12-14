@@ -27,4 +27,11 @@ final class NullJobExecutionLoggerFactoryTest extends TestCase
         self::assertSame('', $logger->getReference());
         self::assertSame([], \iterator_to_array($logger->getLogs()));
     }
+
+    public function testDeleteHasNothingToDelete(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        (new NullJobExecutionLoggerFactory())->delete('some stored reference');
+    }
 }

@@ -10,11 +10,14 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\CannotDeleteLogsException;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
+use Yokai\Batch\Factory\JobExecutionLoggerFactory\NullJobExecutionLoggerFactory;
+use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -67,11 +70,63 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     private function createStorage(
         string $dir = self::STORAGE_DIR,
         JobExecutionSerializerInterface|null $serializer = null,
+        JobExecutionLoggerFactoryInterface|null $loggerFactory = null,
     ): FilesystemJobExecutionStorage {
         return new FilesystemJobExecutionStorage(
             $serializer ?? $this->serializer,
+            $loggerFactory ?? new NullJobExecutionLoggerFactory(),
             $dir,
         );
+    }
+
+    /**
+     * A root job execution, which logs reference is given.
+     */
+    private static function createRootWithLogs(string $id, string $jobName, string $logsReference): JobExecution
+    {
+        $logger = new InMemoryJobExecutionLogger(new SystemClock(), $logsReference);
+
+        return JobExecution::createRoot($id, $jobName, $logger);
+    }
+
+    /**
+     * A logger factory that records the logs it is asked to delete, and fails for the references given.
+     */
+    private static function createLogsDeletionSpy(string ...$undeletable): JobExecutionLoggerFactoryInterface
+    {
+        return new class($undeletable) implements JobExecutionLoggerFactoryInterface {
+            /**
+             * @var list<string>
+             */
+            public array $deleted = [];
+
+            /**
+             * @param list<string> $undeletable
+             */
+            public function __construct(
+                private readonly array $undeletable,
+            ) {
+            }
+
+            public function create(string $jobExecutionId): InMemoryJobExecutionLogger
+            {
+                return new InMemoryJobExecutionLogger(new SystemClock());
+            }
+
+            public function restore(string $logsReference): InMemoryJobExecutionLogger
+            {
+                return new InMemoryJobExecutionLogger(new SystemClock(), $logsReference);
+            }
+
+            public function delete(string $logsReference): void
+            {
+                if (\in_array($logsReference, $this->undeletable, true)) {
+                    throw new CannotDeleteLogsException($logsReference);
+                }
+
+                $this->deleted[] = $logsReference;
+            }
+        };
     }
 
     public function testStore(): void
@@ -425,6 +480,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
                     return $this->decorated->extension();
                 }
             },
+            new NullJobExecutionLoggerFactory(),
             self::STORAGE_DIR . '/read-again',
             $logger,
         );
@@ -521,6 +577,57 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         self::assertFileDoesNotExist($path);
     }
 
+    public function testRemoveDeletesLogs(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/remove-logs',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+            $logs,
+        );
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        $export->addChildExecution(JobExecution::createChild($export, 'extract'));
+        $storage->store($export);
+
+        $storage->remove($export);
+
+        self::assertSame(['123.log'], $logs->deleted);
+        self::assertFileDoesNotExist(self::STORAGE_DIR . '/remove-logs/export/123.json');
+    }
+
+    public function testRemoveChildDoesNotDeleteLogsOfTheRoot(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(loggerFactory: $logs);
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        $export->addChildExecution($extract = JobExecution::createChild($export, 'extract'));
+        @\mkdir(self::STORAGE_DIR . '/extract', 0777, true);
+        \file_put_contents(self::STORAGE_DIR . '/extract/123.txt', 'serialized child job execution');
+
+        $storage->remove($extract);
+
+        self::assertSame([], $logs->deleted);
+        self::assertFileDoesNotExist(self::STORAGE_DIR . '/extract/123.txt');
+    }
+
+    public function testRemoveWhenLogsCannotBeDeleted(): void
+    {
+        $storage = $this->createStorage(loggerFactory: self::createLogsDeletionSpy('123.log'));
+        $export = self::createRootWithLogs('123', 'export', '123.log');
+        @\mkdir(self::STORAGE_DIR . '/export', 0777, true);
+        \file_put_contents(self::STORAGE_DIR . '/export/123.txt', 'serialized job execution');
+
+        try {
+            $storage->remove($export);
+            self::fail('An exception should have been thrown.');
+        } catch (CannotRemoveJobExecutionException $exception) {
+            self::assertInstanceOf(CannotDeleteLogsException::class, $exception->getPrevious());
+        }
+
+        // the job execution stays, so its removal can be tried again
+        self::assertFileExists(self::STORAGE_DIR . '/export/123.txt');
+    }
+
     public function testRemoveFileNotWritable(): void
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
@@ -596,5 +703,28 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         }
 
         self::assertFileExists($dir . '/export/20210920.json');
+    }
+
+    public function testPurgeDeletesLogs(): void
+    {
+        $logs = self::createLogsDeletionSpy();
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/purge-logs',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+            $logs,
+        );
+        foreach ([['123', 'export'], ['456', 'import'], ['789', 'import']] as [$id, $name]) {
+            $execution = self::createRootWithLogs($id, $name, "$id.log");
+            $execution->addChildExecution(JobExecution::createChild($execution, 'child'));
+            $storage->store($execution);
+        }
+
+        $storage->purge((new QueryBuilder())->jobs(['import'])->getQuery());
+
+        // one deletion per root job execution
+        $deleted = $logs->deleted;
+        \sort($deleted);
+        self::assertSame(['456.log', '789.log'], $deleted);
+        self::assertExecutions([['export', '123']], $storage->query((new QueryBuilder())->getQuery()));
     }
 }

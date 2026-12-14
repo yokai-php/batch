@@ -30,4 +30,9 @@ final readonly class InMemoryJobExecutionLoggerFactory implements JobExecutionLo
     {
         return new InMemoryJobExecutionLogger($this->clock, $logsReference);
     }
+
+    public function delete(string $logsReference): void
+    {
+        // The reference is the logs content itself: it goes away with the job execution, nothing else to delete.
+    }
 }

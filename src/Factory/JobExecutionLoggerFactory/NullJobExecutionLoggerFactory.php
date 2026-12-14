@@ -24,4 +24,9 @@ final class NullJobExecutionLoggerFactory implements JobExecutionLoggerFactoryIn
     {
         return new NullJobExecutionLogger();
     }
+
+    public function delete(string $logsReference): void
+    {
+        // Logs were discarded, there is nothing to delete.
+    }
 }

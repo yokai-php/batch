@@ -12,6 +12,7 @@ use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
+use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
 
@@ -29,11 +30,14 @@ use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
  *     ├── export/
  *     │   └── 61519f8e0f4a7.json
  *     │   └── 61519f8e46fb3.json
+ *
+ * Removing a {@see JobExecution} also deletes its logs, with the {@see JobExecutionLoggerFactoryInterface}.
  */
 final readonly class FilesystemJobExecutionStorage implements QueryableJobExecutionStorageInterface
 {
     public function __construct(
         private JobExecutionSerializerInterface $serializer,
+        private JobExecutionLoggerFactoryInterface $loggerFactory,
         private string $directory,
         private LoggerInterface $logger = new NullLogger(),
     ) {
@@ -54,6 +58,11 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
             $path = $this->buildFilePath($execution->getJobName(), $execution->getId());
             if (!\file_exists($path)) {
                 throw FilesystemException::fileNotFound($path);
+            }
+            // Logs first: if they cannot be deleted, the job execution stays, and its removal can be tried again.
+            // Child job executions share the logs of their root job execution.
+            if ($execution->getParentExecution() === null) {
+                $this->loggerFactory->delete($execution->getLogger()->getReference());
             }
             if (!@\unlink($path)) {
                 throw FilesystemException::cannotRemoveFile($path);
@@ -111,13 +120,12 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
     public function purge(Query $query): void
     {
         // the files are listed before any is removed, not to alter the list while reading it
-        foreach (\iterator_to_array($this->scan($query)) as $path => $overview) {
-            if (!@\unlink($path)) {
-                throw new CannotRemoveJobExecutionException(
-                    $overview->getJobName(),
-                    $overview->getId(),
-                    FilesystemException::cannotRemoveFile($path),
-                );
+        // each job execution is read again, one at a time, to delete its logs: the overview does not hold them
+        // an execution changed in between is filtered again, and left as it is if it does not match anymore
+        foreach (\array_keys(\iterator_to_array($this->scan($query))) as $path) {
+            $execution = $this->readFile($path);
+            if ($execution !== null && $this->matches(JobExecutionOverview::fromJobExecution($execution), $query)) {
+                $this->remove($execution);
             }
         }
     }

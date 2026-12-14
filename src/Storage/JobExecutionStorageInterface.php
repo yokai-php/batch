@@ -28,6 +28,10 @@ interface JobExecutionStorageInterface
 
     /**
      * Remove the execution from the storage.
+     * The logs of the execution are deleted too, before the execution itself
+     * (see {@see \Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface::delete()}):
+     * when they cannot be deleted, the execution is not removed.
+     * Do not remove an execution that is still running: the logs it writes afterward would be lost.
      *
      * This method is not used natively.
      *
