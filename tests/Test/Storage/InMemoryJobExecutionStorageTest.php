@@ -11,10 +11,12 @@ use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
+use Yokai\Batch\Warning;
 
 final class InMemoryJobExecutionStorageTest extends TestCase
 {
@@ -190,6 +192,37 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         $query = $builder->getQuery();
 
         self::assertExecutions($expectedCouples, $storage->query($query));
+    }
+
+    #[DataProvider('query')]
+    public function testOverview(QueryBuilder $builder, array $expectedCouples): void
+    {
+        $storage = self::createSeededStorage();
+
+        $overviews = [...$storage->overview($builder->getQuery())];
+        self::assertContainsOnlyInstancesOf(JobExecutionOverview::class, $overviews);
+        self::assertExecutions($expectedCouples, $overviews);
+    }
+
+    public function testOverviewOfCompleteExecution(): void
+    {
+        $execution = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger(), BatchStatus::Completed);
+        $execution->setLaunchedAt(new \DateTimeImmutable('2021-09-20T10:35:40+0200'));
+        $execution->setStartTime(new \DateTimeImmutable('2021-09-20T10:35:48+0200'));
+        $execution->setEndTime(new \DateTimeImmutable('2021-09-20T10:36:00+0200'));
+        $execution->addWarning(new Warning('Skipped item'));
+        $execution->addChildExecution(JobExecution::createChild($execution, 'upload'));
+        $storage = new InMemoryJobExecutionStorage($execution);
+
+        $overviews = [...$storage->overview((new QueryBuilder())->getQuery())];
+
+        self::assertEquals([JobExecutionOverview::fromJobExecution($execution)], $overviews);
+        self::assertSame('123', $overviews[0]->getId());
+        self::assertSame('export', $overviews[0]->getJobName());
+        self::assertSame(BatchStatus::Completed, $overviews[0]->getStatus());
+        self::assertSame($execution->getLaunchedAt(), $overviews[0]->getLaunchedAt());
+        self::assertSame($execution->getStartTime(), $overviews[0]->getStartTime());
+        self::assertSame($execution->getEndTime(), $overviews[0]->getEndTime());
     }
 
     public static function query(): \Generator

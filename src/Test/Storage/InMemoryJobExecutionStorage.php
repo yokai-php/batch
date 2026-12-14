@@ -7,6 +7,7 @@ namespace Yokai\Batch\Test\Storage;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryableJobExecutionStorageInterface;
 use Yokai\Batch\Storage\SortDirection;
@@ -66,6 +67,11 @@ final class InMemoryJobExecutionStorage implements QueryableJobExecutionStorageI
     public function query(Query $query): iterable
     {
         return $this->applyQuery($query);
+    }
+
+    public function overview(Query $query): iterable
+    {
+        return \array_map(JobExecutionOverview::fromJobExecution(...), $this->applyQuery($query));
     }
 
     public function count(Query $query): int

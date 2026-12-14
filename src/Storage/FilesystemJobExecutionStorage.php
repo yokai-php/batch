@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Storage;
 
+use Generator;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
@@ -78,111 +79,154 @@ final readonly class FilesystemJobExecutionStorage implements QueryableJobExecut
         $glob = new \GlobIterator($this->buildFilePath($jobName, '*'));
         /** @var \SplFileInfo $file */
         foreach ($glob as $file) {
-            try {
-                yield $this->fileToExecution($file->getPathname());
-            } catch (Throwable $exception) {
-                $this->logger->warning(
-                    'Failed to read job execution file, skipping.',
-                    ['file' => $file->getPathname(), 'exception' => $exception],
-                );
+            $execution = $this->readFile($file->getPathname());
+            if ($execution !== null) {
+                yield $execution;
             }
         }
     }
 
     public function query(Query $query): iterable
     {
-        $jobExecutions = $this->rawQuery($query);
-
-        $order = match ($query->sort()) {
-            SortDirection::StartAsc  => static fn(JobExecution $left, JobExecution $right): int => $left->getStartTime() <=> $right->getStartTime(),
-            SortDirection::StartDesc => static fn(JobExecution $left, JobExecution $right): int => $right->getStartTime() <=> $left->getStartTime(),
-            SortDirection::EndAsc    => static fn(JobExecution $left, JobExecution $right): int => $left->getEndTime() <=> $right->getEndTime(),
-            SortDirection::EndDesc   => static fn(JobExecution $left, JobExecution $right): int => $right->getEndTime() <=> $left->getEndTime(),
-            default => null,
-        };
-
-        if ($order) {
-            \uasort($jobExecutions, $order);
+        // the matching executions were read once to be filtered and sorted, only the ones of the page are read again
+        // an execution changed in between is filtered again, but keeps its place in the order
+        foreach (\array_keys($this->find($query)) as $path) {
+            $execution = $this->readFile($path);
+            if ($execution !== null && $this->matches(JobExecutionOverview::fromJobExecution($execution), $query)) {
+                yield $execution;
+            }
         }
+    }
 
-        return \array_slice($jobExecutions, $query->offset(), $query->limit());
+    public function overview(Query $query): iterable
+    {
+        return \array_values($this->find($query));
     }
 
     public function count(Query $query): int
     {
-        $jobExecutions = $this->rawQuery($query);
-
-        return \count($jobExecutions);
+        return \iterator_count($this->scan($query));
     }
 
     public function purge(Query $query): void
     {
-        foreach ($this->rawQuery($query) as $execution) {
-            $this->remove($execution);
+        // the files are listed before any is removed, not to alter the list while reading it
+        foreach (\iterator_to_array($this->scan($query)) as $path => $overview) {
+            if (!@\unlink($path)) {
+                throw new CannotRemoveJobExecutionException(
+                    $overview->getJobName(),
+                    $overview->getId(),
+                    FilesystemException::cannotRemoveFile($path),
+                );
+            }
         }
     }
 
     /**
-     * @return list<JobExecution>
+     * Overview of the job executions matching the query, sorted, limited, and indexed by file path.
+     *
+     * @return array<string, JobExecutionOverview>
      */
-    private function rawQuery(Query $query): array
+    private function find(Query $query): array
     {
-        $jobExecutions = [];
+        $overviews = \iterator_to_array($this->scan($query));
+
+        $order = match ($query->sort()) {
+            SortDirection::StartAsc  => static fn(JobExecutionOverview $left, JobExecutionOverview $right): int => $left->getStartTime() <=> $right->getStartTime(),
+            SortDirection::StartDesc => static fn(JobExecutionOverview $left, JobExecutionOverview $right): int => $right->getStartTime() <=> $left->getStartTime(),
+            SortDirection::EndAsc    => static fn(JobExecutionOverview $left, JobExecutionOverview $right): int => $left->getEndTime() <=> $right->getEndTime(),
+            SortDirection::EndDesc   => static fn(JobExecutionOverview $left, JobExecutionOverview $right): int => $right->getEndTime() <=> $left->getEndTime(),
+            default => null,
+        };
+
+        if ($order) {
+            \uasort($overviews, $order);
+        }
+
+        return \array_slice($overviews, $query->offset(), $query->limit(), true);
+    }
+
+    /**
+     * Read every stored job execution, one at a time, and yield the overview of those matching the query filters.
+     * Each complete job execution is released as soon as it has been filtered.
+     *
+     * @return Generator<string, JobExecutionOverview> overviews indexed by file path
+     */
+    private function scan(Query $query): Generator
+    {
         $glob = new \GlobIterator(
             \implode(DIRECTORY_SEPARATOR, [$this->directory, '**', '*']) . '.' . $this->serializer->extension(),
         );
         /** @var \SplFileInfo $file */
         foreach ($glob as $file) {
-            try {
-                $execution = $this->fileToExecution($file->getPathname());
-            } catch (Throwable $exception) {
-                $this->logger->warning(
-                    'Failed to read job execution file, skipping.',
-                    ['file' => $file->getPathname(), 'exception' => $exception],
-                );
-
+            $execution = $this->readFile($file->getPathname());
+            if ($execution === null) {
                 continue;
             }
 
-            $names = $query->jobs();
-            if ($names !== [] && !\in_array($execution->getJobName(), $names, true)) {
-                continue;
+            $overview = JobExecutionOverview::fromJobExecution($execution);
+            unset($execution);
+            if ($this->matches($overview, $query)) {
+                yield $file->getPathname() => $overview;
             }
+        }
+    }
 
-            $ids = $query->ids();
-            if ($ids !== [] && !\in_array($execution->getId(), $ids, true)) {
-                continue;
-            }
-
-            $statuses = $query->statuses();
-            if ($statuses !== [] && !\in_array($execution->getStatus(), $statuses, true)) {
-                continue;
-            }
-
-            $startTime = $execution->getStartTime();
-            $startDateFrom = $query->startTime()?->getFrom();
-            if ($startDateFrom !== null && ($startTime === null || $startTime < $startDateFrom)) {
-                continue;
-            }
-            $startDateTo = $query->startTime()?->getTo();
-            if ($startDateTo !== null && ($startTime === null || $startTime > $startDateTo)) {
-                continue;
-            }
-
-            $endTime = $execution->getEndTime();
-            $endDateFrom = $query->endTime()?->getFrom();
-            if ($endDateFrom !== null && ($endTime === null || $endTime < $endDateFrom)) {
-                continue;
-            }
-            $endDateTo = $query->endTime()?->getTo();
-            if ($endDateTo !== null && ($endTime === null || $endTime > $endDateTo)) {
-                continue;
-            }
-
-            $jobExecutions[] = $execution;
+    private function matches(JobExecutionOverview $execution, Query $query): bool
+    {
+        $names = $query->jobs();
+        if ($names !== [] && !\in_array($execution->getJobName(), $names, true)) {
+            return false;
         }
 
-        return $jobExecutions;
+        $ids = $query->ids();
+        if ($ids !== [] && !\in_array($execution->getId(), $ids, true)) {
+            return false;
+        }
+
+        $statuses = $query->statuses();
+        if ($statuses !== [] && !\in_array($execution->getStatus(), $statuses, true)) {
+            return false;
+        }
+
+        $startTime = $execution->getStartTime();
+        $startDateFrom = $query->startTime()?->getFrom();
+        if ($startDateFrom !== null && ($startTime === null || $startTime < $startDateFrom)) {
+            return false;
+        }
+        $startDateTo = $query->startTime()?->getTo();
+        if ($startDateTo !== null && ($startTime === null || $startTime > $startDateTo)) {
+            return false;
+        }
+
+        $endTime = $execution->getEndTime();
+        $endDateFrom = $query->endTime()?->getFrom();
+        if ($endDateFrom !== null && ($endTime === null || $endTime < $endDateFrom)) {
+            return false;
+        }
+        $endDateTo = $query->endTime()?->getTo();
+        if ($endDateTo !== null && ($endTime === null || $endTime > $endDateTo)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Read a stored job execution, or log a warning and return null if the file cannot be read.
+     */
+    private function readFile(string $path): JobExecution|null
+    {
+        try {
+            return $this->fileToExecution($path);
+        } catch (Throwable $exception) {
+            $this->logger->warning(
+                'Failed to read job execution file, skipping.',
+                ['file' => $path, 'exception' => $exception],
+            );
+
+            return null;
+        }
     }
 
     private function buildFilePath(string $jobName, string $executionId): string

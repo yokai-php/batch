@@ -12,17 +12,23 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
+use Yokai\Batch\Exception\FilesystemException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
+use Yokai\Batch\Storage\JobExecutionOverview;
 use Yokai\Batch\Storage\Query;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
+use Yokai\Batch\Summary;
 use Yokai\Batch\Test\Storage\JobExecutionStorageTestTrait;
+use Yokai\Batch\Warning;
 
 final class FilesystemJobExecutionStorageTest extends TestCase
 {
@@ -303,6 +309,165 @@ final class FilesystemJobExecutionStorageTest extends TestCase
         ];
     }
 
+    #[DataProvider('query')]
+    public function testOverviewWithProvider(QueryBuilder $query, array $expectedCouples): void
+    {
+        $storage = $this->createStorage(
+            __DIR__ . '/fixtures/filesystem-job-execution',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+
+        $overviews = [...$storage->overview($query->getQuery())];
+        self::assertContainsOnlyInstancesOf(JobExecutionOverview::class, $overviews);
+        self::assertExecutions($expectedCouples, $overviews);
+    }
+
+    public function testQueryAndOverviewPaginate(): void
+    {
+        $storage = $this->createStorage(
+            __DIR__ . '/fixtures/filesystem-job-execution',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+
+        $query = (new QueryBuilder())->sort(SortDirection::StartAsc)->limit(2, 1)->getQuery();
+        $expected = [
+            ['list', '20210915'],
+            ['export', '20210920'],
+        ];
+
+        self::assertExecutions($expected, $storage->query($query));
+        self::assertExecutions($expected, $storage->overview($query));
+    }
+
+    public function testOverviewOfCompleteExecution(): void
+    {
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/overview',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+
+        $execution = JobExecution::createRoot(
+            '20210920',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
+            BatchStatus::Failed,
+            new JobParameters(['type' => 'full']),
+            new Summary(['count' => 3]),
+        );
+        $execution->setLaunchedAt(new \DateTimeImmutable('2021-09-20T10:35:40+0200'));
+        $execution->setStartTime(new \DateTimeImmutable('2021-09-20T10:35:48+0200'));
+        $execution->setEndTime(new \DateTimeImmutable('2021-09-20T10:36:00+0200'));
+        $execution->addWarning(new Warning('Skipped item'));
+        $execution->addFailureException(new \RuntimeException('Failed item'));
+        $execution->addChildExecution($child = JobExecution::createChild($execution, 'upload'));
+        $child->addWarning(new Warning('Skipped upload'));
+        $execution->getLogger()->info('Exported');
+        $storage->store($execution);
+
+        $overviews = [...$storage->overview((new QueryBuilder())->getQuery())];
+
+        self::assertCount(1, $overviews);
+        self::assertSame('20210920', $overviews[0]->getId());
+        self::assertSame('export', $overviews[0]->getJobName());
+        self::assertSame(BatchStatus::Failed, $overviews[0]->getStatus());
+        self::assertEquals($execution->getLaunchedAt(), $overviews[0]->getLaunchedAt());
+        self::assertEquals($execution->getStartTime(), $overviews[0]->getStartTime());
+        self::assertEquals($execution->getEndTime(), $overviews[0]->getEndTime());
+
+        // the complete execution is still available
+        $retrieved = $storage->retrieve('export', '20210920');
+        self::assertCount(1, $retrieved->getWarnings());
+        self::assertCount(1, $retrieved->getFailures());
+        self::assertCount(1, $retrieved->getChildExecution('upload')?->getWarnings() ?? []);
+        self::assertStringContainsString('Exported', $retrieved->getLogger()->getReference());
+    }
+
+    public function testQuerySkipsFileThatCannotBeReadAgain(): void
+    {
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/read-again',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+        $storage->store(JobExecution::createRoot('20210910', 'export', new NullJobExecutionLogger()));
+        $storage->store(JobExecution::createRoot('20210920', 'export', new NullJobExecutionLogger()));
+
+        // files are read once to be filtered, then the ones of the page are read again
+        $logger = new InMemoryJobExecutionLogger(new SystemClock());
+        $storage = new FilesystemJobExecutionStorage(
+            new class(new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(
+                new SystemClock()
+            ))) implements
+                JobExecutionSerializerInterface {
+                private array $reads = [];
+
+                public function __construct(private readonly JsonJobExecutionSerializer $decorated)
+                {
+                }
+
+                public function serialize(JobExecution $jobExecution): string
+                {
+                    return $this->decorated->serialize($jobExecution);
+                }
+
+                public function unserialize(string $serializedJobExecution): JobExecution
+                {
+                    $execution = $this->decorated->unserialize($serializedJobExecution);
+                    $this->reads[$execution->getId()] = ($this->reads[$execution->getId()] ?? 0) + 1;
+                    if ($execution->getId() === '20210910' && $this->reads[$execution->getId()] > 1) {
+                        throw new \RuntimeException('File removed meanwhile.');
+                    }
+
+                    return $execution;
+                }
+
+                public function extension(): string
+                {
+                    return $this->decorated->extension();
+                }
+            },
+            self::STORAGE_DIR . '/read-again',
+            $logger,
+        );
+
+        self::assertExecutions(
+            [['export', '20210920']],
+            $storage->query((new QueryBuilder())->sort(SortDirection::StartAsc)->getQuery()),
+        );
+        self::assertStringContainsString(
+            'WARNING: Failed to read job execution file, skipping.',
+            $logger->getReference(),
+        );
+    }
+
+    public function testQuerySkipsExecutionThatNoLongerMatches(): void
+    {
+        $storage = $this->createStorage(
+            self::STORAGE_DIR . '/changed-meanwhile',
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
+        );
+        $first = JobExecution::createRoot('20210910', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
+        $first->setStartTime(new \DateTimeImmutable('2021-09-10T10:00:00+0200'));
+        $storage->store($first);
+        $second = JobExecution::createRoot('20210920', 'export', new NullJobExecutionLogger(), BatchStatus::Running);
+        $second->setStartTime(new \DateTimeImmutable('2021-09-20T10:00:00+0200'));
+        $storage->store($second);
+
+        $executions = $storage->query(
+            (new QueryBuilder())->statuses([BatchStatus::Running])->sort(SortDirection::StartAsc)->getQuery(),
+        );
+        $statuses = [];
+        foreach ($executions as $execution) {
+            $statuses[] = $execution->getId() . ':' . $execution->getStatus()->name;
+            if ($execution->getId() === '20210910') {
+                // another process completes the second execution, while the result is iterated
+                $second->setStatus(BatchStatus::Completed);
+                $storage->store($second);
+            }
+        }
+
+        self::assertSame(['20210910:Running'], $statuses);
+    }
+
     public function testCountIgnoresLimit(): void
     {
         $storage = $this->createStorage(
@@ -388,5 +553,48 @@ final class FilesystemJobExecutionStorageTest extends TestCase
             ],
             $storage->query((new QueryBuilder())->getQuery()),
         );
+        self::assertSame(2, $storage->count((new QueryBuilder())->getQuery()));
+    }
+
+    public function testPurgeSkipsUnreadableFiles(): void
+    {
+        $dir = self::STORAGE_DIR . '/purge-unreadable';
+        $storage = $this->createStorage(
+            $dir,
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()))
+        );
+        $storage->store(JobExecution::createRoot('20210920', 'export', new NullJobExecutionLogger()));
+        \file_put_contents($dir . '/export/invalid.json', 'not a job execution');
+
+        $storage->purge((new QueryBuilder())->getQuery());
+
+        self::assertFileDoesNotExist($dir . '/export/20210920.json');
+        self::assertFileExists($dir . '/export/invalid.json');
+    }
+
+    public function testPurgeFileNotWritable(): void
+    {
+        $dir = self::STORAGE_DIR . '/purge-readonly';
+        $storage = $this->createStorage(
+            $dir,
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()))
+        );
+        $storage->store(JobExecution::createRoot('20210920', 'export', new NullJobExecutionLogger()));
+        \chmod($dir . '/export', 0555);
+
+        try {
+            $storage->purge((new QueryBuilder())->getQuery());
+            self::fail('Purge was expected to fail.');
+        } catch (CannotRemoveJobExecutionException $exception) {
+            self::assertSame(
+                'Cannot remove job execution "20210920" of job "export"',
+                $exception->getMessage(),
+            );
+            self::assertInstanceOf(FilesystemException::class, $exception->getPrevious());
+        } finally {
+            \chmod($dir . '/export', 0777);
+        }
+
+        self::assertFileExists($dir . '/export/20210920.json');
     }
 }
