@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Yokai\Batch\Test\Job\Item;
 
 use PHPUnit\Framework\Assert;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobParametersAwareInterface;
 use Yokai\Batch\Job\SummaryAwareInterface;
@@ -21,7 +22,7 @@ use Yokai\Batch\Summary;
  */
 abstract class TestDebugComponent implements
     InitializableInterface,
-    FlushableInterface,
+    TerminableInterface,
     JobExecutionAwareInterface,
     JobParametersAwareInterface,
     SummaryAwareInterface
@@ -29,7 +30,10 @@ abstract class TestDebugComponent implements
     use ElementConfiguratorTrait;
 
     private bool $initialized = false;
-    private bool $flushed = false;
+    /**
+     * @var list<BatchStatus>
+     */
+    private array $terminations = [];
     private JobExecution $jobExecution;
     private bool $jobExecutionProvided = false;
     private bool $summaryProvided = false;
@@ -96,32 +100,33 @@ abstract class TestDebugComponent implements
     public function initialize(): void
     {
         $this->initialized = true;
+        $this->terminations = [];
         $this->initializeElement($this->decorated);
         $this->configureElementJobContext($this->decorated, $this->jobExecution);
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
-        $this->flushed = true;
-        $this->flushElement($this->decorated);
+        $this->terminations[] = $status;
+        $this->terminateElement($this->decorated, $status);
     }
 
     /**
      * Assert that component was used (depends on extending class).
-     * Also ensure that component was initialized & flushed.
+     * Also ensure that component was initialized & terminated.
      */
     public function assertWasUsed(): void
     {
         Assert::assertTrue($this->initialized, 'Element was not initialized');
         Assert::assertTrue($this->wasUsed(), 'Element was not used');
-        Assert::assertTrue($this->flushed, 'Element was not flushed');
+        Assert::assertNotSame([], $this->terminations, 'Element was not terminated');
     }
 
     /**
      * Assert that component was not used (depends on extending class).
-     * Also ensure that component was (or was not) initialized & flushed.
+     * Also ensure that component was (or was not) initialized & terminated.
      */
-    public function assertWasNotUsed(bool $initialized = false, bool $flushed = false): void
+    public function assertWasNotUsed(bool $initialized = false, bool $terminated = false): void
     {
         Assert::assertSame(
             $initialized,
@@ -129,7 +134,19 @@ abstract class TestDebugComponent implements
             'Element was' . ($initialized ? ' not' : '') . ' initialized',
         );
         Assert::assertFalse($this->wasUsed(), 'Element was used');
-        Assert::assertSame($flushed, $this->flushed, 'Element was' . ($flushed ? ' not' : '') . ' flushed');
+        Assert::assertSame(
+            $terminated,
+            $this->terminations !== [],
+            'Element was' . ($terminated ? ' not' : '') . ' terminated',
+        );
+    }
+
+    /**
+     * Assert that component was terminated exactly once, with the expected status.
+     */
+    public function assertWasTerminatedWith(BatchStatus $status): void
+    {
+        Assert::assertSame([$status], $this->terminations, 'Element was not terminated once with ' . $status->name);
     }
 
     abstract protected function wasUsed(): bool;

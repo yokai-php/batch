@@ -39,10 +39,13 @@ final class JsonLinesReader implements
             throw new RuntimeException(\sprintf('Cannot open %s for reading.', $path));
         }
 
-        while ($line = \fgets($file)) {
-            yield \json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+        try {
+            while ($line = \fgets($file)) {
+                yield \json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+            }
+        } finally {
+            // Also runs when the generator is destroyed before its end, for instance when the job fails.
+            \fclose($file);
         }
-
-        \fclose($file);
     }
 }

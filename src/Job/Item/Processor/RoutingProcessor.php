@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item\Processor;
 
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\FinderInterface;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 
@@ -20,7 +21,7 @@ use Yokai\Batch\Job\JobExecutionAwareTrait;
 final class RoutingProcessor implements
     ItemProcessorInterface,
     InitializableInterface,
-    FlushableInterface,
+    TerminableInterface,
     JobExecutionAwareInterface
 {
     use ElementConfiguratorTrait;
@@ -49,9 +50,10 @@ final class RoutingProcessor implements
         $processorId = \spl_object_id($processor);
 
         if (!isset($this->processors[$processorId])) {
-            $this->processors[$processorId] = $processor;
             $this->configureElementJobContext($processor, $this->jobExecution);
             $this->initializeElement($processor);
+            // Registered once initialized: a processor that fails to initialize must not be terminated.
+            $this->processors[$processorId] = $processor;
         }
 
         return $processor->process($item);
@@ -62,13 +64,11 @@ final class RoutingProcessor implements
         $this->processors = [];
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
         $processors = $this->processors;
         $this->processors = [];
 
-        foreach ($processors as $processor) {
-            $this->flushElement($processor);
-        }
+        $this->terminateElements($processors, $status, $this->jobExecution);
     }
 }

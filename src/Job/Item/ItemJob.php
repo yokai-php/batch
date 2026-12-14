@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item;
 
+use Throwable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\JobExecution;
@@ -39,11 +41,29 @@ final class ItemJob implements JobInterface
 
     final public function execute(JobExecution $jobExecution): void
     {
+        $this->initializeElements($this->elements, $jobExecution);
+
+        try {
+            $outcome = $this->processItems($jobExecution);
+        } catch (Throwable $exception) {
+            $this->terminateElements($this->elements, BatchStatus::Failed, $jobExecution);
+
+            throw $exception;
+        }
+
+        $this->terminateElements($this->elements, $outcome, $jobExecution);
+    }
+
+    /**
+     * Read, process and write every item.
+     *
+     * @return BatchStatus How the item job ended, given to {@see TerminableInterface::terminate()}.
+     */
+    private function processItems(JobExecution $jobExecution): BatchStatus
+    {
         $rootExecution = $jobExecution->getRootExecution();
         $summary = $jobExecution->getSummary();
         $logger = $jobExecution->getLogger();
-
-        $this->initializeElements($jobExecution);
 
         $writeCount = 0;
         $itemsToWrite = [];
@@ -92,7 +112,7 @@ final class ItemJob implements JobInterface
             $this->executionStorage->store($rootExecution);
         }
 
-        $this->flushElements();
+        return BatchStatus::Completed;
     }
 
     /**
@@ -107,26 +127,5 @@ final class ItemJob implements JobInterface
         }
 
         return [$processedItem];
-    }
-
-    /**
-     * Set up elements before execution.
-     */
-    private function initializeElements(JobExecution $jobExecution): void
-    {
-        foreach ($this->elements as $element) {
-            $this->configureElementJobContext($element, $jobExecution);
-            $this->initializeElement($element);
-        }
-    }
-
-    /**
-     * Tear down elements after execution.
-     */
-    private function flushElements(): void
-    {
-        foreach ($this->elements as $element) {
-            $this->flushElement($element);
-        }
     }
 }

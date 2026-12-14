@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job\Item\Writer;
 
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\FinderInterface;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 
@@ -20,7 +21,7 @@ use Yokai\Batch\Job\JobExecutionAwareTrait;
 final class RoutingWriter implements
     ItemWriterInterface,
     InitializableInterface,
-    FlushableInterface,
+    TerminableInterface,
     JobExecutionAwareInterface
 {
     use ElementConfiguratorTrait;
@@ -51,9 +52,10 @@ final class RoutingWriter implements
             $writerId = \spl_object_id($writer);
 
             if (!isset($this->writers[$writerId])) {
-                $this->writers[$writerId] = $writer;
                 $this->configureElementJobContext($writer, $this->jobExecution);
                 $this->initializeElement($writer);
+                // Registered once initialized: a writer that fails to initialize must not be terminated.
+                $this->writers[$writerId] = $writer;
             }
 
             $writerAndItems[$writerId] ??= [$writer, []];
@@ -70,13 +72,11 @@ final class RoutingWriter implements
         $this->writers = [];
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
         $writers = $this->writers;
         $this->writers = [];
 
-        foreach ($writers as $writer) {
-            $this->flushElement($writer);
-        }
+        $this->terminateElements($writers, $status, $this->jobExecution);
     }
 }

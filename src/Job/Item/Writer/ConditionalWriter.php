@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Yokai\Batch\Job\Item\Writer;
 
 use Closure;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
-use Yokai\Batch\Job\Item\FlushableInterface;
 use Yokai\Batch\Job\Item\InitializableInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
+use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 
@@ -21,7 +22,7 @@ final class ConditionalWriter implements
     ItemWriterInterface,
     JobExecutionAwareInterface,
     InitializableInterface,
-    FlushableInterface
+    TerminableInterface
 {
     use JobExecutionAwareTrait;
     use ElementConfiguratorTrait;
@@ -61,10 +62,11 @@ final class ConditionalWriter implements
         $this->initialized = false;
     }
 
-    public function flush(): void
+    public function terminate(BatchStatus $status): void
     {
         if ($this->initialized) {
-            $this->flushElement($this->writer);
+            $this->initialized = false;
+            $this->terminateElement($this->writer, $status);
         }
     }
 }

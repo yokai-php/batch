@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Processor;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\CallbackFinder;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
@@ -14,6 +15,7 @@ use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Finder\DummyFinder;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
+use Yokai\Batch\Tests\Dummy\FailingComponent;
 
 final class RoutingProcessorTest extends TestCase
 {
@@ -36,7 +38,7 @@ final class RoutingProcessorTest extends TestCase
         self::assertSame('JOHN', $processor->process('John'));
         self::assertSame(123, $processor->process(123));
         self::assertSame(1024, $processor->process(10.237));
-        $processor->flush();
+        $processor->terminate(BatchStatus::Completed);
 
         $upperProcessor->assertWasConfigured();
         $upperProcessor->assertWasUsed();
@@ -46,6 +48,62 @@ final class RoutingProcessorTest extends TestCase
         $notCalledProcessor->assertWasNotUsed();
         $defaultProcessor->assertWasConfigured();
         $defaultProcessor->assertWasUsed();
+    }
+
+    public function testTerminateOnlyInitializedProcessors(): void
+    {
+        $usedProcessor = new TestDebugProcessor(new NullProcessor());
+        $failingProcessor = new TestDebugProcessor(new FailingComponent(initialize: true));
+        $notCalledProcessor = new TestDebugProcessor(new NullProcessor());
+        $processor = new RoutingProcessor(new CallbackFinder([
+            [fn($item) => \is_int($item), $failingProcessor],
+            [fn($item) => false, $notCalledProcessor],
+        ], $usedProcessor));
+
+        $processor->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $processor->initialize();
+        $processor->process('John');
+
+        try {
+            $processor->process(123);
+            self::fail('The processor should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot initialize', $error->getMessage());
+        }
+        $processor->terminate(BatchStatus::Stopped);
+
+        $usedProcessor->assertWasUsed();
+        $usedProcessor->assertWasTerminatedWith(BatchStatus::Stopped);
+        $failingProcessor->assertWasNotUsed(true, false);
+        $notCalledProcessor->assertWasNotUsed(false, false);
+
+        // terminating twice does nothing
+        $processor->terminate(BatchStatus::Stopped);
+        $usedProcessor->assertWasTerminatedWith(BatchStatus::Stopped);
+    }
+
+    public function testTerminateEveryProcessorWhenOneFails(): void
+    {
+        $failingProcessor = new TestDebugProcessor(new FailingComponent(terminate: true));
+        $otherProcessor = new TestDebugProcessor(new NullProcessor());
+        $processor = new RoutingProcessor(new CallbackFinder([
+            [fn($item) => \is_int($item), $failingProcessor],
+        ], $otherProcessor));
+
+        $processor->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $processor->initialize();
+        $processor->process(123);
+        $processor->process('John');
+
+        try {
+            $processor->terminate(BatchStatus::Completed);
+            self::fail('The processor should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $failingProcessor->assertWasTerminatedWith(BatchStatus::Completed);
+        $otherProcessor->assertWasTerminatedWith(BatchStatus::Failed);
     }
 
     /**

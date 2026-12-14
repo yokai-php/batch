@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Test\Job\Item\Processor;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -21,7 +22,7 @@ final class TestDebugProcessorTest extends TestCase
         $processor->configure(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
         $processor->initialize();
         self::assertSame('123', $processor->process(123));
-        $processor->flush();
+        $processor->terminate(BatchStatus::Completed);
 
         $processor->assertWasConfigured();
         $processor->assertWasUsed();

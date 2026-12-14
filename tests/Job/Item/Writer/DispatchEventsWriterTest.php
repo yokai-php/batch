@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Event\PostWriteEvent;
 use Yokai\Batch\Event\PreWriteEvent;
@@ -32,7 +33,7 @@ final class DispatchEventsWriterTest extends TestCase
         );
         $writer->initialize();
         $writer->write(['irrelevant']);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         $decorated->assertWasConfigured();
         $decorated->assertWasUsed();

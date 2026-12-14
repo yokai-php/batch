@@ -11,6 +11,7 @@ use IteratorIterator;
 use PHPUnit\Framework\TestCase;
 use Throwable;
 use Traversable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\ClassMapFinder;
 use Yokai\Batch\Job\Item\Writer\RoutingWriter;
@@ -19,6 +20,7 @@ use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Finder\DummyFinder;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
+use Yokai\Batch\Tests\Dummy\FailingComponent;
 
 final class RoutingWriterTest extends TestCase
 {
@@ -50,7 +52,7 @@ final class RoutingWriterTest extends TestCase
             $october = new DateTime('2021-10-01'),
             $novemberAndDecember = new IteratorIterator(new ArrayIterator(['2021-11-01', '2021-12-01'])),
         ]);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         self::assertSame([$january, $february, $april, $may, $october], $datesWriterInner->getItems());
         self::assertSame([$julyToSeptember, $novemberAndDecember], $traversableWriterInner->getItems());
@@ -65,6 +67,59 @@ final class RoutingWriterTest extends TestCase
         $notCalledWriter->assertWasNotUsed();
         $defaultWriter->assertWasConfigured();
         $defaultWriter->assertWasUsed();
+    }
+
+    public function testTerminateOnlyInitializedWriters(): void
+    {
+        $usedWriter = new TestDebugWriter(new InMemoryWriter());
+        $failingWriter = new TestDebugWriter(new FailingComponent(initialize: true));
+        $notCalledWriter = new TestDebugWriter(new InMemoryWriter());
+        $writer = new RoutingWriter(new ClassMapFinder([
+            DateTime::class => $failingWriter,
+            Throwable::class => $notCalledWriter,
+        ], $usedWriter));
+
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $writer->initialize();
+        $writer->write(['2021-01-01']);
+
+        try {
+            $writer->write([new DateTime('2021-01-01')]);
+            self::fail('The writer should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot initialize', $error->getMessage());
+        }
+        $writer->terminate(BatchStatus::Failed);
+
+        $usedWriter->assertWasUsed();
+        $usedWriter->assertWasTerminatedWith(BatchStatus::Failed);
+        $failingWriter->assertWasNotUsed(true, false);
+        $notCalledWriter->assertWasNotUsed(false, false);
+
+        // terminating twice does nothing
+        $writer->terminate(BatchStatus::Failed);
+        $usedWriter->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
+    public function testTerminateEveryWriterWhenOneFails(): void
+    {
+        $failingWriter = new TestDebugWriter(new FailingComponent(terminate: true));
+        $otherWriter = new TestDebugWriter(new InMemoryWriter());
+        $writer = new RoutingWriter(new ClassMapFinder([DateTime::class => $failingWriter], $otherWriter));
+
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $writer->initialize();
+        $writer->write([new DateTime('2021-01-01'), '2021-01-01']);
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The writer should have failed');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $failingWriter->assertWasTerminatedWith(BatchStatus::Completed);
+        $otherWriter->assertWasTerminatedWith(BatchStatus::Failed);
     }
 
     /**

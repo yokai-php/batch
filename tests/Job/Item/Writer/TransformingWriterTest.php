@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
@@ -16,6 +18,7 @@ use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
+use Yokai\Batch\Tests\Dummy\FailingComponent;
 
 final class TransformingWriterTest extends TestCase
 {
@@ -33,12 +36,14 @@ final class TransformingWriterTest extends TestCase
         );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Stopped);
 
         $debugProcessor->assertWasConfigured();
         $debugProcessor->assertWasUsed();
+        $debugProcessor->assertWasTerminatedWith(BatchStatus::Stopped);
         $debugWriter->assertWasConfigured();
         $debugWriter->assertWasUsed();
+        $debugWriter->assertWasTerminatedWith(BatchStatus::Stopped);
         self::assertSame(['ONE', 'TWO', 'THREE'], $innerWriter->getItems());
     }
 
@@ -60,7 +65,7 @@ final class TransformingWriterTest extends TestCase
         );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
-        $writer->flush();
+        $writer->terminate(BatchStatus::Completed);
 
         $debugProcessor->assertWasConfigured();
         $debugProcessor->assertWasUsed();
@@ -91,5 +96,52 @@ final class TransformingWriterTest extends TestCase
         };
 
         $writer->write($generator());
+    }
+
+    public function testTerminateProcessorWhenWriterFailsToInitialize(): void
+    {
+        $writer = new TransformingWriter(
+            $debugProcessor = new TestDebugProcessor(new NullProcessor()),
+            $debugWriter = new TestDebugWriter(new FailingComponent(initialize: true)),
+        );
+        $writer->setJobExecution(
+            JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
+
+        try {
+            $writer->initialize();
+            self::fail('The writer should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot initialize', $error->getMessage());
+        }
+
+        $debugProcessor->assertWasTerminatedWith(BatchStatus::Failed);
+        $debugWriter->assertWasNotUsed(true, false);
+    }
+
+    public function testTerminateWriterWhenProcessorFailsToTerminate(): void
+    {
+        $writer = new TransformingWriter(
+            $debugProcessor = new TestDebugProcessor(new FailingComponent(terminate: true)),
+            $debugWriter = new TestDebugWriter(new InMemoryWriter()),
+        );
+        $writer->setJobExecution(
+            JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
+        $writer->initialize();
+
+        try {
+            $writer->terminate(BatchStatus::Completed);
+            self::fail('The writer should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $debugProcessor->assertWasTerminatedWith(BatchStatus::Completed);
+        $debugWriter->assertWasTerminatedWith(BatchStatus::Failed);
     }
 }

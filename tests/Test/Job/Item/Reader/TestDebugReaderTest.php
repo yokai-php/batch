@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Test\Job\Item\Reader;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -21,7 +22,7 @@ final class TestDebugReaderTest extends TestCase
         $reader->configure(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
         $reader->initialize();
         self::assertSame([1, 2, 3], $reader->read());
-        $reader->flush();
+        $reader->terminate(BatchStatus::Completed);
 
         $reader->assertWasConfigured();
         $reader->assertWasUsed();

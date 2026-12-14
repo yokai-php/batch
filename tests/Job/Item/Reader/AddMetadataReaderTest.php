@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Reader;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Reader\AddMetadataReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
@@ -26,7 +27,7 @@ final class AddMetadataReaderTest extends TestCase
         $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $reader->initialize();
         $read = \iterator_to_array($reader->read());
-        $reader->flush();
+        $reader->terminate(BatchStatus::Completed);
 
         self::assertSame(
             [['_type' => 'user', 'name' => 'John'], ['_type' => 'user', 'name' => 'Jane']],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Processor;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
 use Yokai\Batch\JobExecution;
@@ -37,7 +38,7 @@ final class ChainProcessorTest extends TestCase
         // formula is (X - 1) * 2 + 10
         self::assertSame(14, $processor->process(3));
         self::assertSame(28, $processor->process(10));
-        $processor->flush();
+        $processor->terminate(BatchStatus::Completed);
 
         foreach ($chain as $decorated) {
             $decorated->assertWasConfigured();

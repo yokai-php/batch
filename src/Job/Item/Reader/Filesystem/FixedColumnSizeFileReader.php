@@ -61,30 +61,33 @@ final class FixedColumnSizeFileReader implements
 
         $index = -1;
 
-        while (($line = \fgets($handle)) !== false) {
-            $index++;
+        try {
+            while (($line = \fgets($handle)) !== false) {
+                $index++;
 
-            $start = 0;
-            $row = [];
-            foreach ($this->columns as $size) {
-                $row[] = \trim(\mb_substr($line, $start, $size));
-                $start += $size;
-            }
-
-            if ($index === 0) {
-                if ($this->headersMode === self::HEADERS_MODE_COMBINE) {
-                    $headers = $row;
+                $start = 0;
+                $row = [];
+                foreach ($this->columns as $size) {
+                    $row[] = \trim(\mb_substr($line, $start, $size));
+                    $start += $size;
                 }
-                if (\in_array($this->headersMode, [self::HEADERS_MODE_COMBINE, self::HEADERS_MODE_SKIP], true)) {
-                    continue;
+
+                if ($index === 0) {
+                    if ($this->headersMode === self::HEADERS_MODE_COMBINE) {
+                        $headers = $row;
+                    }
+                    if (\in_array($this->headersMode, [self::HEADERS_MODE_COMBINE, self::HEADERS_MODE_SKIP], true)) {
+                        continue;
+                    }
                 }
+
+                $row = \array_combine($headers, $row);
+
+                yield $row;
             }
-
-            $row = \array_combine($headers, $row);
-
-            yield $row;
+        } finally {
+            // Also runs when the generator is destroyed before its end, for instance when the job fails.
+            \fclose($handle);
         }
-
-        \fclose($handle);
     }
 }

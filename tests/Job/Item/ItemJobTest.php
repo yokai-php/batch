@@ -6,14 +6,24 @@ namespace Yokai\Batch\Tests\Job\Item;
 
 use ArrayIterator;
 use Closure;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Throwable;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ExpandProcessedItem;
 use Yokai\Batch\Job\Item\ItemJob;
+use Yokai\Batch\Job\Item\ItemProcessorInterface;
+use Yokai\Batch\Job\Item\ItemReaderInterface;
+use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
+use Yokai\Batch\Job\Item\Processor\NullProcessor;
+use Yokai\Batch\Job\Item\Reader\CallbackReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
+use Yokai\Batch\Job\Item\Writer\CallbackWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
@@ -21,6 +31,7 @@ use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
+use Yokai\Batch\Tests\Dummy\FailingComponent;
 
 final class ItemJobTest extends TestCase
 {
@@ -82,6 +93,214 @@ final class ItemJobTest extends TestCase
 
         $debugWriter->assertWasConfigured();
         $debugWriter->assertWasUsed();
+
+        $reader->assertWasTerminatedWith(BatchStatus::Completed);
+        $processor->assertWasTerminatedWith(BatchStatus::Completed);
+        $debugWriter->assertWasTerminatedWith(BatchStatus::Completed);
+    }
+
+    public function testExecuteWithoutItems(): void
+    {
+        $job = new ItemJob(
+            4,
+            $reader = new TestDebugReader(new StaticIterableReader([])),
+            $processor = new TestDebugProcessor(new NullProcessor()),
+            $writer = new TestDebugWriter($inner = new InMemoryWriter()),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute(self::execution());
+
+        self::assertSame([], $inner->getBatchItems());
+        $reader->assertWasTerminatedWith(BatchStatus::Completed);
+        $processor->assertWasNotUsed(true, true);
+        $processor->assertWasTerminatedWith(BatchStatus::Completed);
+        $writer->assertWasNotUsed(true, true);
+        $writer->assertWasTerminatedWith(BatchStatus::Completed);
+    }
+
+    /**
+     * @param Closure(TestDebugReader, TestDebugProcessor, TestDebugWriter): void $assertUsage
+     */
+    #[DataProvider('failingComponent')]
+    public function testTerminateComponentsWhenExecutionFails(
+        ItemReaderInterface $reader,
+        ItemProcessorInterface $processor,
+        ItemWriterInterface $writer,
+        Closure $assertUsage,
+    ): void {
+        $job = new ItemJob(
+            2,
+            $debugReader = new TestDebugReader($reader),
+            $debugProcessor = new TestDebugProcessor($processor),
+            $debugWriter = new TestDebugWriter($writer),
+            new NullJobExecutionStorage(),
+        );
+
+        $error = null;
+
+        try {
+            $job->execute(self::execution());
+        } catch (Throwable $error) {
+        }
+
+        self::assertInstanceOf(RuntimeException::class, $error);
+        self::assertSame('Component failed', $error->getMessage());
+        $assertUsage($debugReader, $debugProcessor, $debugWriter);
+        $debugReader->assertWasTerminatedWith(BatchStatus::Failed);
+        $debugProcessor->assertWasTerminatedWith(BatchStatus::Failed);
+        $debugWriter->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
+    public static function failingComponent(): \Generator
+    {
+        $fail = fn() => throw new RuntimeException('Component failed');
+        $failOnThirdItem = function () {
+            yield 1;
+            yield 2;
+            yield 3;
+
+            throw new RuntimeException('Component failed');
+        };
+
+        yield 'Reader fails' => [
+            new CallbackReader($failOnThirdItem),
+            new NullProcessor(),
+            new InMemoryWriter(),
+            function (TestDebugReader $reader, TestDebugProcessor $processor, TestDebugWriter $writer) {
+                $reader->assertWasUsed();
+                $processor->assertWasUsed();
+                $writer->assertWasUsed();
+            },
+        ];
+        yield 'Processor fails' => [
+            new StaticIterableReader([1, 2, 3]),
+            new CallbackProcessor($fail),
+            new InMemoryWriter(),
+            function (TestDebugReader $reader, TestDebugProcessor $processor, TestDebugWriter $writer) {
+                $reader->assertWasUsed();
+                $processor->assertWasUsed();
+                $writer->assertWasNotUsed(true, true);
+            },
+        ];
+        yield 'Writer fails' => [
+            new StaticIterableReader([1, 2, 3]),
+            new NullProcessor(),
+            new CallbackWriter($fail),
+            function (TestDebugReader $reader, TestDebugProcessor $processor, TestDebugWriter $writer) {
+                $reader->assertWasUsed();
+                $processor->assertWasUsed();
+                $writer->assertWasUsed();
+            },
+        ];
+    }
+
+    public function testTerminateOnlyInitializedComponentsWhenInitializationFails(): void
+    {
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new StaticIterableReader([1, 2, 3])),
+            $processor = new TestDebugProcessor(new FailingComponent(initialize: true)),
+            $writer = new TestDebugWriter(new InMemoryWriter()),
+            new NullJobExecutionStorage(),
+        );
+
+        try {
+            $job->execute(self::execution());
+            self::fail('The job should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot initialize', $error->getMessage());
+        }
+
+        $reader->assertWasNotUsed(true, true);
+        $reader->assertWasTerminatedWith(BatchStatus::Failed);
+        // initialized, but initialization failed: the processor released what it acquired itself
+        $processor->assertWasNotUsed(true, false);
+        $writer->assertWasNotConfigured();
+        $writer->assertWasNotUsed(false, false);
+    }
+
+    public function testFailWhenTerminationFailsAfterSuccess(): void
+    {
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new StaticIterableReader([1, 2, 3])),
+            $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
+            $writer = new TestDebugWriter($inner = new InMemoryWriter()),
+            new NullJobExecutionStorage(),
+        );
+
+        try {
+            $job->execute($execution = self::execution());
+            self::fail('The job should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        self::assertSame([[1, 2], [3]], $inner->getBatchItems());
+        $reader->assertWasTerminatedWith(BatchStatus::Completed);
+        $processor->assertWasTerminatedWith(BatchStatus::Completed);
+        // the job will fail: following components are told so
+        $writer->assertWasTerminatedWith(BatchStatus::Failed);
+        self::assertStringNotContainsString('An error occurred', $execution->getLogger()->getLogsContent());
+    }
+
+    public function testLogErrorsWhenTerminationFailsAfterAnotherError(): void
+    {
+        $job = new ItemJob(
+            2,
+            $reader = new TestDebugReader(new FailingComponent(terminate: true)),
+            $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
+            $writer = new TestDebugWriter(new CallbackWriter(fn() => throw new LogicException('Cannot write'))),
+            new NullJobExecutionStorage(),
+        );
+
+        try {
+            $job->execute($execution = self::execution());
+            self::fail('The job should have failed');
+        } catch (LogicException $error) {
+            self::assertSame('Cannot write', $error->getMessage());
+        }
+
+        $reader->assertWasTerminatedWith(BatchStatus::Failed);
+        $processor->assertWasTerminatedWith(BatchStatus::Failed);
+        $writer->assertWasTerminatedWith(BatchStatus::Failed);
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString(
+            'ERROR: An error occurred while terminating ' . TestDebugReader::class . '.',
+            $logs,
+        );
+        self::assertStringContainsString(
+            'ERROR: An error occurred while terminating ' . TestDebugProcessor::class . '.',
+            $logs,
+        );
+        self::assertStringContainsString('Cannot terminate with Failed', $logs);
+    }
+
+    public function testTerminateFailingAfterSuccessDoesNotHideFollowingErrors(): void
+    {
+        $job = new ItemJob(
+            2,
+            new FailingComponent(terminate: true),
+            $processor = new TestDebugProcessor(new FailingComponent(terminate: true)),
+            new InMemoryWriter(),
+            new NullJobExecutionStorage(),
+        );
+
+        try {
+            $job->execute($execution = self::execution());
+            self::fail('The job should have failed');
+        } catch (RuntimeException $error) {
+            self::assertSame('Cannot terminate with Completed', $error->getMessage());
+        }
+
+        $processor->assertWasTerminatedWith(BatchStatus::Failed);
+        $logs = $execution->getLogger()->getLogsContent();
+        self::assertStringContainsString(
+            'ERROR: An error occurred while terminating ' . TestDebugProcessor::class . '.',
+            $logs,
+        );
+        self::assertStringContainsString('Cannot terminate with Failed', $logs);
     }
 
     #[DataProvider('expand')]
@@ -115,6 +334,11 @@ final class ItemJobTest extends TestCase
         self::assertSame(3, $execution->getSummary()->get('read'));
         self::assertSame(3, $execution->getSummary()->get('processed'));
         self::assertSame(6, $execution->getSummary()->get('write'));
+    }
+
+    private static function execution(): JobExecution
+    {
+        return JobExecution::createRoot('123456', 'testing', new InMemoryJobExecutionLogger(new SystemClock()));
     }
 
     public static function expand(): \Generator

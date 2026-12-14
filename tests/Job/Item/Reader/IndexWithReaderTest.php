@@ -8,6 +8,7 @@ use ArrayIterator;
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\Reader\IndexWithReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
@@ -30,7 +31,7 @@ final class IndexWithReaderTest extends TestCase
             $actual[$index] = $item;
         }
 
-        $reader->flush();
+        $reader->terminate(BatchStatus::Completed);
 
         self::assertSame($expected, $actual);
 
