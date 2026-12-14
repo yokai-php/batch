@@ -9,6 +9,7 @@ use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Job\Item\Writer\Filesystem\JsonLinesWriter;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class JsonLinesWriterTest extends TestCase
 {
@@ -28,7 +29,7 @@ final class JsonLinesWriterTest extends TestCase
 
         $writer = new JsonLinesWriter(new StaticValueParameterAccessor($filename));
 
-        $writer->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $writer->initialize();
         $writer->write([
             ['object' => 'foo'],
@@ -65,7 +66,7 @@ final class JsonLinesWriterTest extends TestCase
 
         $writer = new JsonLinesWriter(new StaticValueParameterAccessor($filename));
 
-        $writer->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $writer->initialize();
     }
 
@@ -78,7 +79,7 @@ final class JsonLinesWriterTest extends TestCase
 
         $writer = new JsonLinesWriter(new StaticValueParameterAccessor($filename));
 
-        $writer->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $writer->initialize();
     }
 }

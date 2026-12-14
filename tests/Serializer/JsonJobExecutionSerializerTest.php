@@ -6,9 +6,11 @@ namespace Yokai\Batch\Tests\Serializer;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 
 final class JsonJobExecutionSerializerTest extends TestCase
@@ -16,14 +18,14 @@ final class JsonJobExecutionSerializerTest extends TestCase
     #[DataProvider('sets')]
     public function testSerialize(JobExecution $jobExecutionToSerialize, string $expectedSerializedJobExecution): void
     {
-        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory());
+        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         self::assertSame($expectedSerializedJobExecution, $serializer->serialize($jobExecutionToSerialize));
     }
 
     #[DataProvider('sets')]
     public function testDenormalize(JobExecution $expectedjobExecution, string $serializedJobExecution): void
     {
-        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory());
+        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         self::assertEquals(
             $expectedjobExecution,
             $serializer->unserialize($serializedJobExecution),
@@ -47,13 +49,13 @@ final class JsonJobExecutionSerializerTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
 
-        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory());
+        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         $serializer->serialize($jobExecutionToSerialize);
     }
 
     public static function invalidJobExecutions(): \Generator
     {
-        $jobExecutionWithResource = JobExecution::createRoot('123', 'test');
+        $jobExecutionWithResource = JobExecution::createRoot('123', 'test', new NullJobExecutionLogger());
         $jobExecutionWithResource->getSummary()->set('fail', \fopen(__FILE__, 'r'));
         yield [$jobExecutionWithResource];
     }
@@ -63,7 +65,7 @@ final class JsonJobExecutionSerializerTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
 
-        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory());
+        $serializer = new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock()));
         $serializer->unserialize($json);
     }
 

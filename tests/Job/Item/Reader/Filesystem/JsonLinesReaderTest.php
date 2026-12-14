@@ -9,13 +9,14 @@ use Yokai\Batch\Exception\RuntimeException;
 use Yokai\Batch\Job\Item\Reader\Filesystem\JsonLinesReader;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class JsonLinesReaderTest extends TestCase
 {
     public function testRead(): void
     {
         $reader = new JsonLinesReader(new StaticValueParameterAccessor(__DIR__ . '/fixtures/lines.jsonl'));
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
 
         self::assertSame(
             [
@@ -34,7 +35,7 @@ final class JsonLinesReaderTest extends TestCase
     {
         $this->expectException(RuntimeException::class);
         $reader = new JsonLinesReader(new StaticValueParameterAccessor(__DIR__ . '/fixtures/unknown-file.ext'));
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         \iterator_to_array($reader->read());
     }
 }

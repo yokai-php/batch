@@ -10,6 +10,7 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Storage\QueryBuilder;
 use Yokai\Batch\Storage\SortDirection;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
@@ -78,7 +79,7 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         string $startTime,
         string $endTime,
     ): JobExecution {
-        $execution = JobExecution::createRoot($id, $jobName);
+        $execution = JobExecution::createRoot($id, $jobName, new NullJobExecutionLogger());
         $execution->setStatus($status);
         $execution->setStartTime(new \DateTimeImmutable($startTime));
         $execution->setEndTime(new \DateTimeImmutable($endTime));
@@ -88,7 +89,11 @@ final class InMemoryJobExecutionStorageTest extends TestCase
 
     public function testRetrieve(): void
     {
-        $storage = new InMemoryJobExecutionStorage($execution = JobExecution::createRoot('123', 'testing'));
+        $storage = new InMemoryJobExecutionStorage($execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger()
+        ));
         self::assertSame($execution, $storage->retrieve('testing', '123'));
     }
 
@@ -96,20 +101,28 @@ final class InMemoryJobExecutionStorageTest extends TestCase
     {
         $this->expectExceptionObject(new JobExecutionNotFoundException('testing', '456'));
 
-        $storage = new InMemoryJobExecutionStorage(JobExecution::createRoot('123', 'testing'));
+        $storage = new InMemoryJobExecutionStorage(JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger()
+        ));
         $storage->retrieve('testing', '456');
     }
 
     public function testStore(): void
     {
-        $storage = new InMemoryJobExecutionStorage($original = JobExecution::createRoot('123', 'testing'));
+        $storage = new InMemoryJobExecutionStorage($original = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger()
+        ));
         self::assertSame($original, $storage->retrieve('testing', '123'));
 
-        $replaced = JobExecution::createRoot('123', 'testing');
+        $replaced = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger());
         $storage->store($replaced);
         self::assertSame($replaced, $storage->retrieve('testing', '123'));
 
-        $new = JobExecution::createRoot('456', 'testing');
+        $new = JobExecution::createRoot('456', 'testing', new NullJobExecutionLogger());
         $storage->store($new);
         self::assertSame($new, $storage->retrieve('testing', '456'));
 
@@ -120,11 +133,15 @@ final class InMemoryJobExecutionStorageTest extends TestCase
     {
         $this->expectExceptionObject(new JobExecutionNotFoundException('testing', '123'));
 
-        $storage = new InMemoryJobExecutionStorage(JobExecution::createRoot('123', 'testing'));
+        $storage = new InMemoryJobExecutionStorage(JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger()
+        ));
 
         // it is not required that the execution is the same object,
         // only id & job name are important
-        $storage->remove(JobExecution::createRoot('123', 'testing'));
+        $storage->remove(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
 
         $storage->retrieve('testing', '123');
     }
@@ -134,7 +151,7 @@ final class InMemoryJobExecutionStorageTest extends TestCase
         $this->expectExceptionObject(new CannotRemoveJobExecutionException('testing', '123'));
 
         $storage = new InMemoryJobExecutionStorage();
-        $storage->remove(JobExecution::createRoot('123', 'testing'));
+        $storage->remove(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
     }
 
     #[DataProvider('list')]

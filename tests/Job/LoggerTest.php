@@ -6,8 +6,10 @@ namespace Yokai\Batch\Tests\Job;
 
 use Exception;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 
 final class LoggerTest extends TestCase
 {
@@ -16,7 +18,11 @@ final class LoggerTest extends TestCase
         $idGenerator = new UniqidJobExecutionIdGenerator();
         $errorToLog = 'test assert logErrorMethod';
         $errorException = 'test assert errorException';
-        $jobExecution = JobExecution::createRoot($idGenerator->generate(), 'export');
+        $jobExecution = JobExecution::createRoot(
+            $idGenerator->generate(),
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         $jobExecution->logError(new Exception($errorException), $errorToLog);
 
         $logs = $jobExecution->getLogger()->getLogsContent();

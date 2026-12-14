@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Launcher;
 
 use PHPUnit\Framework\TestCase;
 use Psr\Container\NotFoundExceptionInterface;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Launcher\RoutingJobLauncher;
 use Yokai\Batch\Test\ArrayContainer;
@@ -16,9 +17,9 @@ final class RoutingJobLauncherTest extends TestCase
 {
     public function test(): void
     {
-        $launcher1 = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['123']));
-        $launcher2 = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['abc']));
-        $defaultLauncher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1']));
+        $launcher1 = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['123']), new SystemClock());
+        $launcher2 = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['abc']), new SystemClock());
+        $defaultLauncher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1']), new SystemClock());
 
         $launcher = new RoutingJobLauncher(
             new ArrayContainer([
@@ -50,9 +51,11 @@ final class RoutingJobLauncherTest extends TestCase
     {
         $launcher = new RoutingJobLauncher(
             new ArrayContainer([
-                'launcher1' => new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['123'])),
+                'launcher1' => new BufferingJobLauncher(new SequenceJobExecutionIdGenerator([
+                    '123',
+                ]), new SystemClock()),
             ]),
-            new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1'])),
+            new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1']), new SystemClock()),
             [
                 'job1' => 'unknown_launcher',
             ],
@@ -68,7 +71,7 @@ final class RoutingJobLauncherTest extends TestCase
             new ArrayContainer([
                 'launcher1' => new \DateTime(),
             ]),
-            new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1'])),
+            new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['def1']), new SystemClock()),
             [
                 'job1' => 'launcher1',
             ],

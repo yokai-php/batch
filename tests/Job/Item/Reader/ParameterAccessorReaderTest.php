@@ -11,6 +11,7 @@ use Yokai\Batch\Job\Item\Reader\ParameterAccessorReader;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class ParameterAccessorReaderTest extends TestCase
 {
@@ -18,7 +19,7 @@ final class ParameterAccessorReaderTest extends TestCase
     public function test(JobParameterAccessorInterface $accessor, array $expected): void
     {
         $reader = new ParameterAccessorReader($accessor);
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'testing'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
 
         $actual = [];
         foreach ($reader->read() as $idx => $item) {

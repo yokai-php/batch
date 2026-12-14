@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Reader\IndexWithReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 
 final class IndexWithReaderTest extends TestCase
@@ -21,7 +22,7 @@ final class IndexWithReaderTest extends TestCase
         /** @var IndexWithReader $reader */
         /** @var TestDebugReader $decorated */
         [$reader, $decorated] = $factory();
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'testing'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
         $reader->initialize();
 
         $actual = [];

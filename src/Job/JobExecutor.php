@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job;
 
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Throwable;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Event\ExceptionEvent;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
@@ -30,6 +31,7 @@ final readonly class JobExecutor
         private JobRegistry $jobRegistry,
         private JobExecutionStorageInterface $jobExecutionStorage,
         private EventDispatcherInterface|null $eventDispatcher,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -53,7 +55,7 @@ final readonly class JobExecutor
         // Considering async execution monitoring,
         // JobExecution needs to be stored before job is actually executed,
         // right after setting start time and status.
-        $jobExecution->setStartTime(new DateTimeImmutable());
+        $jobExecution->setStartTime($startTime = DefaultTimezone::now($this->clock));
         $jobExecution->setStatus(BatchStatus::Running);
         $this->jobExecutionStorage->store($rootExecution);
 
@@ -70,10 +72,10 @@ final readonly class JobExecutor
             $jobExecution->addFailureException($exception);
         }
 
-        $jobExecution->setEndTime(new DateTimeImmutable());
+        $jobExecution->setEndTime($endTime = DefaultTimezone::now($this->clock));
         $jobExecution->setStatus($status);
 
-        $duration = $jobExecution->getDuration()->format('%Hh %Im %Ss');
+        $duration = $startTime->diff($endTime)->format('%Hh %Im %Ss');
         if ($jobExecution->getStatus()->isSuccessful()) {
             $logger->info('Job executed successfully', ['job' => $name, 'duration' => $duration]);
         } else {

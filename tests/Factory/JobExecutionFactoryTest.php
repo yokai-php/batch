@@ -11,6 +11,7 @@ use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFact
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Test\Clock\FrozenClock;
 
 final class JobExecutionFactoryTest extends TestCase
 {
@@ -19,7 +20,10 @@ final class JobExecutionFactoryTest extends TestCase
         $executionFactory = new JobExecutionFactory(
             new UniqidJobExecutionIdGenerator(),
             new NullJobExecutionParametersBuilder(),
-            new InMemoryJobExecutionLoggerFactory(),
+            new InMemoryJobExecutionLoggerFactory($clock = new FrozenClock(new DateTimeImmutable(
+                '2026-12-12 13:14:15'
+            ))),
+            $clock,
         );
 
         $executionWithoutConfig = $executionFactory->create('export');
@@ -54,6 +58,6 @@ final class JobExecutionFactoryTest extends TestCase
         self::assertSame([], $jobExecution->getChildExecutions());
         self::assertNull($jobExecution->getStartTime());
         self::assertNull($jobExecution->getEndTime());
-        self::assertInstanceOf(DateTimeImmutable::class, $jobExecution->getLaunchedAt());
+        self::assertEquals(new DateTimeImmutable('2026-12-12 13:14:15'), $jobExecution->getLaunchedAt());
     }
 }

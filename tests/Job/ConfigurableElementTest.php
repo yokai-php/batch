@@ -8,6 +8,7 @@ use Error;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Summary;
 
 final class ConfigurableElementTest extends TestCase
@@ -15,7 +16,9 @@ final class ConfigurableElementTest extends TestCase
     public function testJobExecutionCanBeInitialized(): void
     {
         $element = new ConfigurableElement();
-        $element->setJobExecution($execution = JobExecution::createRoot('123', 'testing'));
+        $element->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger())
+        );
         self::assertSame($execution, $element->getJobExecution());
         self::assertSame($execution, $element->getRootExecution());
     }

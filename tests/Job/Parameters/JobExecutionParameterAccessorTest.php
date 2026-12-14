@@ -9,6 +9,7 @@ use Yokai\Batch\Exception\CannotAccessParameterException;
 use Yokai\Batch\Job\Parameters\JobExecutionParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class JobExecutionParameterAccessorTest extends TestCase
 {
@@ -16,10 +17,22 @@ final class JobExecutionParameterAccessorTest extends TestCase
     {
         $accessor = new JobExecutionParameterAccessor('since');
 
-        $execution = JobExecution::createRoot('123', 'testing', null, new JobParameters(['since' => '2021-07-15']));
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            null,
+            new JobParameters(['since' => '2021-07-15'])
+        );
         self::assertSame('2021-07-15', $accessor->get($execution));
 
-        $execution = JobExecution::createRoot('123', 'testing', null, new JobParameters(['since' => '2021-07-14']));
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            null,
+            new JobParameters(['since' => '2021-07-14'])
+        );
         self::assertSame('2021-07-14', $accessor->get($execution));
     }
 
@@ -28,7 +41,13 @@ final class JobExecutionParameterAccessorTest extends TestCase
         $this->expectException(CannotAccessParameterException::class);
         $accessor = new JobExecutionParameterAccessor('since');
 
-        $execution = JobExecution::createRoot('123', 'testing', null, new JobParameters(['misnamed' => '2021-07-15']));
+        $execution = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            null,
+            new JobParameters(['misnamed' => '2021-07-15'])
+        );
         $accessor->get($execution);
     }
 }

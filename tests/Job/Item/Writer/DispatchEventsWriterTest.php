@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Event\PostWriteEvent;
 use Yokai\Batch\Event\PreWriteEvent;
 use Yokai\Batch\Job\Item\Writer\DispatchEventsWriter;
 use Yokai\Batch\Job\Item\Writer\NullWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
 use Yokai\Batch\Tests\Dummy\DebugEventDispatcher;
 
@@ -25,7 +27,9 @@ final class DispatchEventsWriterTest extends TestCase
             throw new \RuntimeException('Test exception');
         });
 
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'foo'));
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'foo', new InMemoryJobExecutionLogger(new SystemClock()))
+        );
         $writer->initialize();
         $writer->write(['irrelevant']);
         $writer->flush();

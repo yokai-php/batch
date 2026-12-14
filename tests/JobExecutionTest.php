@@ -6,11 +6,14 @@ namespace Yokai\Batch\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\ImmutablePropertyException;
 use Yokai\Batch\Exception\UndefinedJobParameterException;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Summary;
 use Yokai\Batch\Warning;
 
@@ -19,7 +22,11 @@ final class JobExecutionTest extends TestCase
     public function testConstruct(): void
     {
         $fullJobExecution = JobExecution::createChild(
-            $parent = JobExecution::createRoot('123456789', 'parent'),
+            $parent = JobExecution::createRoot(
+                '123456789',
+                'parent',
+                new InMemoryJobExecutionLogger(new SystemClock())
+            ),
             'export',
             $status = BatchStatus::Stopped,
             $parameters = new JobParameters(),
@@ -27,7 +34,11 @@ final class JobExecutionTest extends TestCase
         );
         $fullJobExecution->setStartTime($startTime = new \DateTimeImmutable());
         $fullJobExecution->setEndTime($endTime = new \DateTime());
-        $minimalJobExecution = JobExecution::createRoot('987654321', 'import');
+        $minimalJobExecution = JobExecution::createRoot(
+            '987654321',
+            'import',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         self::assertSame($parent, $parent->getRootExecution());
 
@@ -60,6 +71,7 @@ final class JobExecutionTest extends TestCase
         $jobExecution = JobExecution::createRoot(
             '123456789',
             'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
             null,
             new JobParameters(
                 ['null' => null, 'string' => 'foo', 'array' => [], 'bool' => false, 'int' => 0, 'float' => 0.000],
@@ -81,6 +93,7 @@ final class JobExecutionTest extends TestCase
         $jobExecution = JobExecution::createRoot(
             '123456789',
             'export',
+            new InMemoryJobExecutionLogger(new SystemClock()),
             null,
             new JobParameters(
                 ['null' => null, 'string' => 'foo', 'array' => [], 'bool' => false, 'int' => 0, 'float' => 0.000],
@@ -92,7 +105,11 @@ final class JobExecutionTest extends TestCase
 
     public function testInitStartTime(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertNull($jobExecution->getStartTime());
         $jobExecution->setStartTime($time = new \DateTime());
         self::assertSame($time, $jobExecution->getStartTime());
@@ -102,14 +119,22 @@ final class JobExecutionTest extends TestCase
     {
         $this->expectException(ImmutablePropertyException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         $jobExecution->setStartTime(new \DateTime());
         $jobExecution->setStartTime(new \DateTime());
     }
 
     public function testInitEndTime(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertNull($jobExecution->getEndTime());
         $jobExecution->setEndTime($time = new \DateTime());
         self::assertSame($time, $jobExecution->getEndTime());
@@ -119,14 +144,22 @@ final class JobExecutionTest extends TestCase
     {
         $this->expectException(ImmutablePropertyException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         $jobExecution->setEndTime(new \DateTime());
         $jobExecution->setEndTime(new \DateTime());
     }
 
     public function testInitLaunchedAt(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertNull($jobExecution->getLaunchedAt());
         $jobExecution->setLaunchedAt($time = new \DateTimeImmutable());
         self::assertSame($time, $jobExecution->getLaunchedAt());
@@ -136,14 +169,22 @@ final class JobExecutionTest extends TestCase
     {
         $this->expectException(ImmutablePropertyException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         $jobExecution->setLaunchedAt(new \DateTimeImmutable());
         $jobExecution->setLaunchedAt(new \DateTimeImmutable());
     }
 
     public function testChangeStatus(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertSame(BatchStatus::Pending, $jobExecution->getStatus());
         $jobExecution->setStatus(BatchStatus::Completed);
         self::assertSame(BatchStatus::Completed, $jobExecution->getStatus());
@@ -154,7 +195,11 @@ final class JobExecutionTest extends TestCase
         $failureMessage = fn(Failure $failure): string => $failure->getMessage();
         $failureToString = fn(Failure $failure): string => (string)$failure;
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertSame([], \array_map($failureMessage, $jobExecution->getFailures()));
         self::assertSame([], \array_map($failureMessage, $jobExecution->getAllFailures()));
         $jobExecution->addFailureException(new \Exception('Job Failure'));
@@ -187,7 +232,11 @@ final class JobExecutionTest extends TestCase
         $warningMessage = fn(Warning $warning): string => $warning->getMessage();
         $warningToString = fn(Warning $warning): string => (string)$warning;
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot(
+            '123456789',
+            'export',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
         self::assertSame([], \array_map($warningMessage, $jobExecution->getWarnings()));
         self::assertSame([], \array_map($warningMessage, $jobExecution->getAllWarnings()));
         $jobExecution->addWarning(new Warning('Job Warning', [], ['foo' => 'FOO']));
@@ -217,13 +266,24 @@ final class JobExecutionTest extends TestCase
 
     public function testComputesDuration(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
-        $jobExecution->setStartTime(\DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2019-01-01 10:00:00'));
-        $jobExecution->setEndTime(\DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2019-01-01 17:30:15'));
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        self::assertNull($jobExecution->getDuration(), 'Not started');
 
+        $jobExecution->setStartTime(\DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2019-01-01 10:00:00'));
+        self::assertNull($jobExecution->getDuration(), 'Not ended');
+
+        $jobExecution->setEndTime(\DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2019-01-01 17:30:15'));
         self::assertSame(
             '07h 30m 15s',
-            $jobExecution->getDuration()->format('%Hh %Im %Ss'),
+            $jobExecution->getDuration()?->format('%Hh %Im %Ss'),
         );
+    }
+
+    public function testDurationNeedsAStartTime(): void
+    {
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
+        $jobExecution->setEndTime(\DateTimeImmutable::createFromFormat('Y-m-d H:i:s', '2019-01-01 17:30:15'));
+
+        self::assertNull($jobExecution->getDuration());
     }
 }

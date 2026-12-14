@@ -7,6 +7,7 @@ namespace Yokai\Batch\Tests\Job\Item\Writer;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Writer\CallbackWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class CallbackWriterTest extends TestCase
 {
@@ -20,7 +21,9 @@ final class CallbackWriterTest extends TestCase
             },
         );
 
-        $writer->setJobExecution(JobExecution::createRoot(id: '123', jobName: 'test'));
+        $writer->setJobExecution(
+            JobExecution::createRoot(id: '123', jobName: 'test', logger: new NullJobExecutionLogger())
+        );
         $writer->write([1, 2, 3]);
         $writer->write([4, 5, 6]);
 

@@ -10,12 +10,19 @@ use Yokai\Batch\Job\Parameters\ClosestJobExecutionAccessor;
 use Yokai\Batch\Job\Parameters\JobExecutionParameterAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class ClosestJobExecutionAccessorTest extends TestCase
 {
     public function test(): void
     {
-        $root = JobExecution::createRoot('123', 'root', null, new JobParameters(['level' => 'root']));
+        $root = JobExecution::createRoot(
+            '123',
+            'root',
+            new NullJobExecutionLogger(),
+            null,
+            new JobParameters(['level' => 'root'])
+        );
         $oneOne = JobExecution::createChild($root, '1.1', null, new JobParameters(['level' => '1.1']));
         $root->addChildExecution($oneOne);
         $oneTwo = JobExecution::createChild($root, '1.2');
@@ -38,7 +45,7 @@ final class ClosestJobExecutionAccessorTest extends TestCase
     {
         $this->expectException(CannotAccessParameterException::class);
 
-        $root = JobExecution::createRoot('123', 'root');
+        $root = JobExecution::createRoot('123', 'root', new NullJobExecutionLogger());
         $one = JobExecution::createChild($root, '1');
         $root->addChildExecution($one);
         $two = JobExecution::createChild($root, '2');

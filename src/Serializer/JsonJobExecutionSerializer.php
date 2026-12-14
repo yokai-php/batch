@@ -132,10 +132,10 @@ final class JsonJobExecutionSerializer implements JobExecutionSerializerInterfac
             $jobExecution = JobExecution::createRoot(
                 $jobExecutionData['id'],
                 $name,
+                $this->loggerFactory->restore($jobExecutionData['logs']),
                 $status,
                 $parameters,
                 $summary,
-                $this->loggerFactory->restore($jobExecutionData['logs']),
             );
         }
 

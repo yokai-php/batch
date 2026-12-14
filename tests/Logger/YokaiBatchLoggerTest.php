@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Logger;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Event\PostExecuteEvent;
 use Yokai\Batch\Event\PreExecuteEvent;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\YokaiBatchLogger;
 use Yokai\Batch\Tests\Dummy\DebugEventDispatcher;
 
@@ -21,7 +23,11 @@ final class YokaiBatchLoggerTest extends TestCase
         $dispatcher->addListener(PreExecuteEvent::class, $logger->onPreExecute(...));
         $dispatcher->addListener(PostExecuteEvent::class, $logger->onPostExecute(...));
 
-        $execution = JobExecution::createRoot('123', 'test.job_executor');
+        $execution = JobExecution::createRoot(
+            '123',
+            'test.job_executor',
+            new InMemoryJobExecutionLogger(new SystemClock())
+        );
 
         $logger->log('info', 'before');
         $preExecuteEvent = new PreExecuteEvent($execution);
@@ -42,7 +48,7 @@ final class YokaiBatchLoggerTest extends TestCase
     public function testLogAfterChildExecution(): void
     {
         $logger = new YokaiBatchLogger();
-        $parent = JobExecution::createRoot('123', 'parent');
+        $parent = JobExecution::createRoot('123', 'parent', new InMemoryJobExecutionLogger(new SystemClock()));
         $child = $parent->createChildExecution('child');
 
         $logger->onPreExecute(new PreExecuteEvent($parent));
@@ -64,7 +70,7 @@ final class YokaiBatchLoggerTest extends TestCase
         $logger = new YokaiBatchLogger();
         $logger->log('info', 'nothing running');
 
-        $execution = JobExecution::createRoot('123', 'test');
+        $execution = JobExecution::createRoot('123', 'test', new InMemoryJobExecutionLogger(new SystemClock()));
         $logger->onPostExecute(new PostExecuteEvent($execution));
         $logger->log('info', 'still nothing');
 
@@ -74,8 +80,8 @@ final class YokaiBatchLoggerTest extends TestCase
     public function testPostExecuteForgetsItsOwnExecutionOnly(): void
     {
         $logger = new YokaiBatchLogger();
-        $first = JobExecution::createRoot('1', 'first');
-        $second = JobExecution::createRoot('2', 'second');
+        $first = JobExecution::createRoot('1', 'first', new InMemoryJobExecutionLogger(new SystemClock()));
+        $second = JobExecution::createRoot('2', 'second', new InMemoryJobExecutionLogger(new SystemClock()));
 
         $logger->onPreExecute(new PreExecuteEvent($first));
         $logger->onPreExecute(new PreExecuteEvent($second));

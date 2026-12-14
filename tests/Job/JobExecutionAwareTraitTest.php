@@ -8,12 +8,13 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobExecutionAwareTrait;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class JobExecutionAwareTraitTest extends TestCase
 {
     public function testAccessors(): void
     {
-        $root = JobExecution::createRoot('123', 'export');
+        $root = JobExecution::createRoot('123', 'export', new NullJobExecutionLogger());
         $root->addChildExecution($child = JobExecution::createChild($root, 'extract'));
 
         $aware = new class implements JobExecutionAwareInterface {

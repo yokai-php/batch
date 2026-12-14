@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
 use Yokai\Batch\Job\JobExecutionAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -21,10 +23,11 @@ final class JobExecutionAccessorTest extends TestCase
             new JobExecutionFactory(
                 new SequenceJobExecutionIdGenerator(['123', '456']),
                 new NullJobExecutionParametersBuilder(),
-                new InMemoryJobExecutionLoggerFactory(),
+                new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                new SystemClock(),
             ),
             $storage = new InMemoryJobExecutionStorage(
-                $existing = JobExecution::createRoot('abc', 'test'),
+                $existing = JobExecution::createRoot('abc', 'test', new NullJobExecutionLogger()),
             ),
         );
 

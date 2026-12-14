@@ -9,12 +9,13 @@ use Yokai\Batch\Exception\CannotAccessParameterException;
 use Yokai\Batch\Job\Parameters\JobExecutionSummaryAccessor;
 use Yokai\Batch\Job\Parameters\SiblingJobExecutionAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class SiblingJobExecutionAccessorTest extends TestCase
 {
     public function test(): void
     {
-        $root = JobExecution::createRoot('123', 'root');
+        $root = JobExecution::createRoot('123', 'root', new NullJobExecutionLogger());
         $prepare = JobExecution::createChild($root, 'prepare');
         $prepare->getSummary()->set('prepared', 1042);
         $root->addChildExecution($prepare);
@@ -34,7 +35,7 @@ final class SiblingJobExecutionAccessorTest extends TestCase
     {
         $this->expectException(CannotAccessParameterException::class);
 
-        $root = JobExecution::createRoot('123', 'root');
+        $root = JobExecution::createRoot('123', 'root', new NullJobExecutionLogger());
 
         $accessor = new SiblingJobExecutionAccessor(new JobExecutionSummaryAccessor('prepared'), 'prepare');
 
@@ -45,7 +46,7 @@ final class SiblingJobExecutionAccessorTest extends TestCase
     {
         $this->expectException(CannotAccessParameterException::class);
 
-        $root = JobExecution::createRoot('123', 'root');
+        $root = JobExecution::createRoot('123', 'root', new NullJobExecutionLogger());
         $do = JobExecution::createChild($root, 'do');
         $root->addChildExecution($do);
 

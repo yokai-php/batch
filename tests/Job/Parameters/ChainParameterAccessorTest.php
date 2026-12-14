@@ -10,6 +10,7 @@ use Yokai\Batch\Job\Parameters\ChainParameterAccessor;
 use Yokai\Batch\Job\Parameters\JobParameterAccessorInterface;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class ChainParameterAccessorTest extends TestCase
 {
@@ -22,7 +23,10 @@ final class ChainParameterAccessorTest extends TestCase
         $thirdNotCalled->expects($this->never())->method('get')->willReturn('never called');
         $accessor = new ChainParameterAccessor([$firstFailing, $secondSucceed, $thirdNotCalled]);
 
-        self::assertSame('expected value', $accessor->get(JobExecution::createRoot('123', 'testing')));
+        self::assertSame(
+            'expected value',
+            $accessor->get(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()))
+        );
     }
 
     public function testAllFailed(): void
@@ -35,6 +39,6 @@ final class ChainParameterAccessorTest extends TestCase
         $secondFailing->expects($this->once())->method('get')->willThrowException(new CannotAccessParameterException());
         $accessor = new ChainParameterAccessor([$firstFailing, $secondFailing]);
 
-        $accessor->get(JobExecution::createRoot('123', 'testing'));
+        $accessor->get(JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger()));
     }
 }

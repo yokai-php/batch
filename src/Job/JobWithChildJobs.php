@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Job;
 
+use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\JobExecution;
@@ -35,11 +36,12 @@ final class JobWithChildJobs implements JobInterface
     public static function withAnonymousChildren(
         array $children,
         JobExecutionStorageInterface $executionStorage,
+        ClockInterface $clock,
         EventDispatcherInterface|null $eventDispatcher = null,
     ): self {
         return new self(
             $executionStorage,
-            new JobExecutor(JobRegistry::fromJobArray($children), $executionStorage, $eventDispatcher),
+            new JobExecutor(JobRegistry::fromJobArray($children), $executionStorage, $eventDispatcher, $clock),
             \array_keys($children),
         );
     }

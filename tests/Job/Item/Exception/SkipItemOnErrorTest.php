@@ -12,13 +12,14 @@ use ValueError;
 use Yokai\Batch\Exception\LogicException;
 use Yokai\Batch\Job\Item\Exception\SkipItemOnError;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class SkipItemOnErrorTest extends TestCase
 {
     #[DataProvider('provider')]
     public function test(Throwable $error): void
     {
-        $execution = JobExecution::createRoot('123', 'testing');
+        $execution = JobExecution::createRoot('123', 'testing', new NullJobExecutionLogger());
         $cause = new SkipItemOnError($error);
         $cause->report($execution, 'itemIndex', 'item');
 

@@ -11,6 +11,7 @@ use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Processor\RoutingProcessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Finder\DummyFinder;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 
@@ -28,7 +29,7 @@ final class RoutingProcessorTest extends TestCase
             [fn($item) => false, $notCalledProcessor],
         ], $defaultProcessor));
 
-        $jobExecution = JobExecution::createRoot('123456', 'testing');
+        $jobExecution = JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger());
 
         $processor->setJobExecution($jobExecution);
         $processor->initialize();

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Failure;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
@@ -25,10 +26,8 @@ $failure = new Failure(
 $jobExecution = JobExecution::createRoot(
     '123456789',
     'export',
-    BatchStatus::Failed,
-    new JobParameters($hash),
-    new Summary($hash),
     new InMemoryJobExecutionLogger(
+        new SystemClock(),
         <<<LOG
 2020 [DEBUG]: Begin export
 2020 [INFO]: Exported one row
@@ -36,6 +35,9 @@ $jobExecution = JobExecution::createRoot(
 
 LOG,
     ),
+    BatchStatus::Failed,
+    new JobParameters($hash),
+    new Summary($hash),
 );
 $jobExecution->setStartTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T00:00:01+0200'));
 $jobExecution->setEndTime(\DateTimeImmutable::createFromFormat(DATE_ISO8601, '2018-01-01T01:59:59+0200'));

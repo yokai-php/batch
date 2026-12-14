@@ -7,6 +7,7 @@ namespace Yokai\Batch\Tests\Job\Item\Writer;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Writer\ChainWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
 
@@ -20,7 +21,7 @@ final class ChainWriterTest extends TestCase
         ];
 
         $writer = new ChainWriter($chain);
-        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $writer->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
         $writer->initialize();
         $writer->write([1, 2, 3]);
         $writer->write([4, 5, 6]);

@@ -9,6 +9,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Reader\AddMetadataReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 
 final class AddMetadataReaderTest extends TestCase
@@ -22,7 +23,7 @@ final class AddMetadataReaderTest extends TestCase
             ['_type' => 'user'],
         );
 
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $reader->initialize();
         $read = \iterator_to_array($reader->read());
         $reader->flush();
@@ -45,7 +46,7 @@ final class AddMetadataReaderTest extends TestCase
             ['_type' => 'user'],
         );
 
-        $reader->setJobExecution(JobExecution::createRoot('123456', 'test'));
+        $reader->setJobExecution(JobExecution::createRoot('123456', 'test', new NullJobExecutionLogger()));
         $reader->initialize();
         \iterator_to_array($reader->read());
     }

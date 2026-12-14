@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Reader\SequenceReader;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
 
 final class SequenceReaderTest extends TestCase
@@ -27,7 +28,7 @@ final class SequenceReaderTest extends TestCase
         ];
 
         $reader = new SequenceReader($sequence);
-        $reader->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $reader->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
         $reader->initialize();
         $value = $reader->read();
         $reader->flush();

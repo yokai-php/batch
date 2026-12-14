@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Logger;
 
-use DateTime;
-use DateTimeZone;
+use Psr\Clock\ClockInterface;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
+use Yokai\Batch\Clock\DefaultTimezone;
 
 /**
  * Default {@see JobExecutionLoggerInterface} implementation.
@@ -29,12 +29,8 @@ final class InMemoryJobExecutionLogger extends AbstractLogger implements JobExec
         LogLevel::EMERGENCY => 'EMERGENCY',
     ];
 
-    /**
-     * Current timezone used for date formatting.
-     */
-    private static DateTimeZone|null $timezone = null;
-
     public function __construct(
+        private readonly ClockInterface $clock,
         private string $logs = '',
     ) {
     }
@@ -70,13 +66,11 @@ final class InMemoryJobExecutionLogger extends AbstractLogger implements JobExec
         return $this->logs;
     }
 
+    /**
+     * The current date of the clock, written in the default timezone of PHP.
+     */
     private function date(): string
     {
-        self::$timezone ??= new DateTimeZone(\date_default_timezone_get() ?: 'UTC');
-
-        $date = new DateTime('now', self::$timezone);
-        $date->setTimezone(self::$timezone);
-
-        return $date->format('Y-m-d H:i:s');
+        return DefaultTimezone::now($this->clock)->format('Y-m-d H:i:s');
     }
 }

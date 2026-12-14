@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\ChainProcessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 
 final class ChainProcessorTest extends TestCase
@@ -31,7 +32,7 @@ final class ChainProcessorTest extends TestCase
 
         $processor = new ChainProcessor($chain);
 
-        $processor->setJobExecution(JobExecution::createRoot('123456789', 'export'));
+        $processor->setJobExecution(JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger()));
         $processor->initialize();
         // formula is (X - 1) * 2 + 10
         self::assertSame(14, $processor->process(3));

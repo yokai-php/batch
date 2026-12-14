@@ -8,13 +8,16 @@ use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Writer\SummaryWriter;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class SummaryWriterTest extends TestCase
 {
     public function test(): void
     {
         $writer = new SummaryWriter(new StaticValueParameterAccessor('target'));
-        $writer->setJobExecution($jobExecution = JobExecution::createRoot('123456', 'testing'));
+        $writer->setJobExecution(
+            $jobExecution = JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger())
+        );
 
         self::assertNull($jobExecution->getSummary()->get('target'));
         $writer->write(['One']);

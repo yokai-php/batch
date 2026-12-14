@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\Writer\LaunchJobForEachItemWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
 
@@ -15,12 +17,21 @@ final class LaunchJobForEachItemWriterTest extends TestCase
     public function testStaticParameter(): void
     {
         $writer = new LaunchJobForEachItemWriter(
-            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['abc', 'def', 'hij', 'klm'])),
+            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator([
+                'abc',
+                'def',
+                'hij',
+                'klm',
+            ]), new SystemClock()),
             'test.launched_job',
             'itemInLaunchedJob',
         );
 
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'test.launch_for_items_writer'));
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'test.launch_for_items_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
         $writer->write([1, 2]);
         $writer->write([3, 4]);
 
@@ -44,12 +55,21 @@ final class LaunchJobForEachItemWriterTest extends TestCase
     public function testClosureParameter(): void
     {
         $writer = new LaunchJobForEachItemWriter(
-            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['abc', 'def', 'hij', 'klm'])),
+            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator([
+                'abc',
+                'def',
+                'hij',
+                'klm',
+            ]), new SystemClock()),
             'test.launched_job',
             fn($item) => ['itemInLaunchedJob' => $item, 'extraParameter' => 'foo'],
         );
 
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'test.launch_for_items_writer'));
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'test.launch_for_items_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
         $writer->write([1, 2]);
         $writer->write([3, 4]);
 

@@ -8,12 +8,14 @@ use ArrayIterator;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ExpandProcessedItem;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Reader\TestDebugReader;
@@ -45,7 +47,11 @@ final class ItemJobTest extends TestCase
 
         $job = new ItemJob(4, $reader, $processor, $debugWriter, new NullJobExecutionStorage());
         $job->execute(
-            $execution = JobExecution::createRoot('123456789', 'export'),
+            $execution = JobExecution::createRoot(
+                '123456789',
+                'export',
+                new InMemoryJobExecutionLogger(new SystemClock())
+            ),
         );
 
         self::assertSame([10, 20, 30, 40, 50, 60, 70, 80, 90], $writer->getItems());
@@ -89,7 +95,11 @@ final class ItemJobTest extends TestCase
             new NullJobExecutionStorage(),
         );
 
-        $job->execute($execution = JobExecution::createRoot('123456', 'testing'));
+        $job->execute(
+            $execution = JobExecution::createRoot('123456', 'testing', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertSame(
             [

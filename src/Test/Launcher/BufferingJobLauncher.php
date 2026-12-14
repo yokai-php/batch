@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Test\Launcher;
 
-use DateTimeImmutable;
+use Psr\Clock\ClockInterface;
+use Yokai\Batch\Clock\DefaultTimezone;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
 use Yokai\Batch\Launcher\JobLauncherInterface;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 
 /**
  * This {@see JobLauncherInterface} should be used in test.
@@ -24,6 +26,7 @@ final class BufferingJobLauncher implements JobLauncherInterface
 
     public function __construct(
         private readonly JobExecutionIdGeneratorInterface $idGenerator,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -31,8 +34,13 @@ final class BufferingJobLauncher implements JobLauncherInterface
     {
         /** @var string $id */
         $id = $configuration['_id'] ??= $this->idGenerator->generate();
-        $execution = JobExecution::createRoot($id, $name, null, new JobParameters($configuration));
-        $execution->setLaunchedAt(new DateTimeImmutable());
+        $execution = JobExecution::createRoot(
+            id: $id,
+            jobName: $name,
+            logger: new InMemoryJobExecutionLogger($this->clock),
+            parameters: new JobParameters($configuration),
+        );
+        $execution->setLaunchedAt(DefaultTimezone::now($this->clock));
         $this->executions[] = $execution;
 
         return $execution;

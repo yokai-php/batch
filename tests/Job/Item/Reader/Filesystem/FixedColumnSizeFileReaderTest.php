@@ -12,13 +12,14 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Reader\Filesystem\FixedColumnSizeFileReader;
 use Yokai\Batch\Job\Parameters\StaticValueParameterAccessor;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class FixedColumnSizeFileReaderTest extends TestCase
 {
     #[DataProvider('config')]
     public function test(array $columns, string $headersMode, array $expected): void
     {
-        $execution = JobExecution::createRoot('123456', 'testing');
+        $execution = JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger());
         $reader = new FixedColumnSizeFileReader(
             $columns,
             new StaticValueParameterAccessor(__DIR__ . '/fixtures/fixed-column-size.txt'),
@@ -37,7 +38,7 @@ final class FixedColumnSizeFileReaderTest extends TestCase
     public function testFileNotFound(): void
     {
         $this->expectException(RuntimeException::class);
-        $execution = JobExecution::createRoot('123456', 'testing');
+        $execution = JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger());
         $reader = new FixedColumnSizeFileReader(
             [10, 10],
             new StaticValueParameterAccessor(__DIR__ . '/fixtures/unknown-file.ext'),

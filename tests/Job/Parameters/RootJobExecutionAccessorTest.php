@@ -9,6 +9,7 @@ use Yokai\Batch\Job\Parameters\JobExecutionParameterAccessor;
 use Yokai\Batch\Job\Parameters\RootJobExecutionAccessor;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\JobParameters;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 
 final class RootJobExecutionAccessorTest extends TestCase
 {
@@ -16,7 +17,13 @@ final class RootJobExecutionAccessorTest extends TestCase
     {
         $accessor = new RootJobExecutionAccessor(new JobExecutionParameterAccessor('since'));
 
-        $root = JobExecution::createRoot('123', 'testing', null, new JobParameters(['since' => '2021-07-15']));
+        $root = JobExecution::createRoot(
+            '123',
+            'testing',
+            new NullJobExecutionLogger(),
+            null,
+            new JobParameters(['since' => '2021-07-15'])
+        );
         $prepare = JobExecution::createChild($root, 'prepare', null, new JobParameters(['since' => 'unused']));
         $clean = JobExecution::createChild($root, 'clean');
         $root->addChildExecution($prepare);

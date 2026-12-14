@@ -9,11 +9,13 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\CannotRemoveJobExecutionException;
 use Yokai\Batch\Exception\CannotStoreJobExecutionException;
 use Yokai\Batch\Exception\JobExecutionNotFoundException;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Serializer\JobExecutionSerializerInterface;
 use Yokai\Batch\Serializer\JsonJobExecutionSerializer;
 use Yokai\Batch\Storage\FilesystemJobExecutionStorage;
@@ -68,7 +70,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
 
     public function testStore(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
 
         $serializer = $this->createSerializerMock();
         $serializer->expects(self::once())
@@ -88,7 +90,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotStoreJobExecutionException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
         $serializer = $this->createSerializerMock();
         $serializer->expects(self::once())
             ->method('serialize')
@@ -102,14 +104,14 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotStoreJobExecutionException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
 
         $this->createStorage('/path/not/found')->store($jobExecution);
     }
 
     public function testRetrieve(): void
     {
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
         \file_put_contents(self::STORAGE_DIR . '/export/123456789.txt', 'serialized and stored job execution');
 
         $serializer = $this->createSerializerMock();
@@ -126,7 +128,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $storage = $this->createStorage(
             __DIR__ . '/fixtures/filesystem-job-execution',
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
         );
 
         self::assertExecutions($expectedCouples, $storage->list($jobName));
@@ -156,7 +158,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $storage = $this->createStorage(
             __DIR__ . '/fixtures/filesystem-job-execution',
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
         );
 
         self::assertExecutions($expectedCouples, $storage->query($query->getQuery()));
@@ -305,7 +307,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $storage = $this->createStorage(
             __DIR__ . '/fixtures/filesystem-job-execution',
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
         );
 
         // Fixtures contain 5 executions in total.
@@ -331,13 +333,13 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
         $this->createStorage('/path/not/found')->remove($jobExecution);
     }
 
     public function testRemove(): void
     {
-        $jobExecution = JobExecution::createRoot('will_be_removed', 'export');
+        $jobExecution = JobExecution::createRoot('will_be_removed', 'export', new NullJobExecutionLogger());
 
         $serializer = $this->createSerializerMock();
         $serializer->expects(self::once())
@@ -358,7 +360,7 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $this->expectException(CannotRemoveJobExecutionException::class);
 
-        $jobExecution = JobExecution::createRoot('123456789', 'export');
+        $jobExecution = JobExecution::createRoot('123456789', 'export', new NullJobExecutionLogger());
         $this->createStorage(self::READONLY_STORAGE_DIR)->remove($jobExecution);
     }
 
@@ -366,14 +368,14 @@ final class FilesystemJobExecutionStorageTest extends TestCase
     {
         $storage = $this->createStorage(
             self::STORAGE_DIR . '/purge',
-            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory()),
+            new JsonJobExecutionSerializer(new InMemoryJobExecutionLoggerFactory(new SystemClock())),
         );
 
         foreach (['20210920', '20210922'] as $id) {
-            $storage->store(JobExecution::createRoot($id, 'export'));
+            $storage->store(JobExecution::createRoot($id, 'export', new NullJobExecutionLogger()));
         }
         foreach (['20210910', '20210915', '20210920'] as $id) {
-            $storage->store(JobExecution::createRoot($id, 'list'));
+            $storage->store(JobExecution::createRoot($id, 'list', new NullJobExecutionLogger()));
         }
 
         // limit is ignored by purge — all 3 "list" executions must be deleted

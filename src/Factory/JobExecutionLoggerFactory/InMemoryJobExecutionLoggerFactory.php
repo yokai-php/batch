@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yokai\Batch\Factory\JobExecutionLoggerFactory;
 
+use Psr\Clock\ClockInterface;
 use Yokai\Batch\Factory\JobExecutionLoggerFactoryInterface;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
@@ -13,15 +14,20 @@ use Yokai\Batch\Logger\JobExecutionLoggerInterface;
  *
  * Creates an {@see InMemoryJobExecutionLogger}, preserving the behaviour that existed before the logger became pluggable.
  */
-final class InMemoryJobExecutionLoggerFactory implements JobExecutionLoggerFactoryInterface
+final readonly class InMemoryJobExecutionLoggerFactory implements JobExecutionLoggerFactoryInterface
 {
+    public function __construct(
+        private ClockInterface $clock,
+    ) {
+    }
+
     public function create(string $jobExecutionId): JobExecutionLoggerInterface
     {
-        return new InMemoryJobExecutionLogger();
+        return new InMemoryJobExecutionLogger($this->clock);
     }
 
     public function restore(string $logsReference): JobExecutionLoggerInterface
     {
-        return new InMemoryJobExecutionLogger($logsReference);
+        return new InMemoryJobExecutionLogger($this->clock, $logsReference);
     }
 }

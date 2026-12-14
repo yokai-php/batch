@@ -6,10 +6,12 @@ namespace Yokai\Batch\Tests\Job;
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Job\JobExecutor;
 use Yokai\Batch\Job\JobInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Registry\JobRegistry;
 use Yokai\Batch\Test\Storage\InMemoryJobExecutionStorage;
 
@@ -96,10 +98,17 @@ final class JobWithChildJobsTest extends TestCase
     private function execute(array $children): JobExecution
     {
         (new JobExecutor(
-            JobRegistry::fromJobArray(['test' => JobWithChildJobs::withAnonymousChildren($children, $this->storage)]),
+            JobRegistry::fromJobArray([
+                'test' => JobWithChildJobs::withAnonymousChildren($children, $this->storage, new SystemClock()),
+            ]),
             $this->storage,
             null,
-        ))->execute($execution = JobExecution::createRoot('650c0f7907774', 'test'));
+            new SystemClock(),
+        ))->execute(
+            $execution = JobExecution::createRoot('650c0f7907774', 'test', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         return $execution;
     }

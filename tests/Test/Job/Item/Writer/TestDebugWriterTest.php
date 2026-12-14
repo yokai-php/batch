@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Test\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
 
@@ -17,7 +18,7 @@ final class TestDebugWriterTest extends TestCase
         $writer->assertWasNotConfigured();
         $writer->assertWasNotUsed();
 
-        $writer->configure(JobExecution::createRoot('123456', 'testing'));
+        $writer->configure(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
         $writer->initialize();
         $writer->write([1, 2, 3]);
         $writer->write([4, 5, 6]);

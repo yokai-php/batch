@@ -15,6 +15,7 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\ClassMapFinder;
 use Yokai\Batch\Job\Item\Writer\RoutingWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Finder\DummyFinder;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
@@ -34,7 +35,7 @@ final class RoutingWriterTest extends TestCase
             Throwable::class => $notCalledWriter,
         ], $defaultWriter));
 
-        $jobExecution = JobExecution::createRoot('123456', 'testing');
+        $jobExecution = JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger());
 
         $writer->setJobExecution($jobExecution);
         $writer->initialize();

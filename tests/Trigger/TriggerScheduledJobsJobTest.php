@@ -6,8 +6,10 @@ namespace Yokai\Batch\Tests\Trigger;
 
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\UniqidJobExecutionIdGenerator;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Factory\SequenceJobExecutionIdGenerator;
 use Yokai\Batch\Test\Launcher\BufferingJobLauncher;
 use Yokai\Batch\Trigger\Scheduler\CallbackScheduler;
@@ -27,12 +29,16 @@ final class TriggerScheduledJobsJobTest extends TestCase
                 new TimeScheduler([
                     [new DateTimeImmutable('yesterday'), 'triggered', ['config' => 'value'], 'triggered_job_id'],
                     [new DateTimeImmutable('tomorrow'), 'not_triggered'],
-                ]),
+                ], new SystemClock()),
             ],
-            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['123'])),
+            $launcher = new BufferingJobLauncher(new SequenceJobExecutionIdGenerator(['123']), new SystemClock()),
         );
 
-        $job->execute($jobExecution = JobExecution::createRoot('123456', 'testing'));
+        $job->execute(
+            $jobExecution = JobExecution::createRoot('123456', 'testing', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
 
         self::assertCount(2, $launcher->getExecutions());
         self::assertSame('triggered_with_defaults', $launcher->getExecutions()[0]->getJobName());
@@ -78,10 +84,14 @@ final class TriggerScheduledJobsJobTest extends TestCase
     {
         $job = new TriggerScheduledJobsJob(
             [],
-            $launcher = new BufferingJobLauncher(new UniqidJobExecutionIdGenerator()),
+            $launcher = new BufferingJobLauncher(new UniqidJobExecutionIdGenerator(), new SystemClock()),
         );
 
-        $job->execute($jobExecution = JobExecution::createRoot('123456', 'testing'));
+        $job->execute(
+            $jobExecution = JobExecution::createRoot('123456', 'testing', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
         self::assertSame([], $launcher->getExecutions());
         self::assertSame([], $jobExecution->getSummary()->get('jobs'));
         self::assertNotContains('Launched scheduled job', \iterator_to_array($jobExecution->getLogger()->getLogs()));

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Yokai\Batch;
 
 use DateInterval;
-use DateTime;
 use DateTimeInterface;
 use Psr\Log\LogLevel;
 use Throwable;
@@ -13,7 +12,6 @@ use Yokai\Batch\Exception\ImmutablePropertyException;
 use Yokai\Batch\Factory\JobExecutionIdGeneratorInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
 use Yokai\Batch\Job\JobWithChildJobs;
-use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Logger\JobExecutionLoggerInterface;
 
 /**
@@ -109,7 +107,7 @@ final class JobExecution
         BatchStatus|null $status,
         JobParameters|null $parameters,
         Summary|null $summary,
-        JobExecutionLoggerInterface|null $logger,
+        JobExecutionLoggerInterface $logger,
     ) {
         $this->parentExecution = $parentExecution;
         $this->id = $id;
@@ -117,7 +115,7 @@ final class JobExecution
         $this->status = $status ?? BatchStatus::Pending;
         $this->parameters = $parameters ?: new JobParameters();
         $this->summary = $summary ?: new Summary();
-        $this->logger = $logger ?? $parentExecution?->getLogger() ?? new InMemoryJobExecutionLogger();
+        $this->logger = $logger;
     }
 
     /**
@@ -126,10 +124,10 @@ final class JobExecution
     public static function createRoot(
         string $id,
         string $jobName,
+        JobExecutionLoggerInterface $logger,
         BatchStatus|null $status = null,
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
-        JobExecutionLoggerInterface|null $logger = null,
     ): self {
         return new self(null, $id, $jobName, $status, $parameters, $summary, $logger);
     }
@@ -144,7 +142,7 @@ final class JobExecution
         JobParameters|null $parameters = null,
         Summary|null $summary = null,
     ): self {
-        return new self($parent, $parent->getId(), $jobName, $status, $parameters, $summary, null);
+        return new self($parent, $parent->getId(), $jobName, $status, $parameters, $summary, $parent->getLogger());
     }
 
     public function getId(): string
@@ -182,14 +180,15 @@ final class JobExecution
     /**
      * Build a {@see DateInterval}
      * from {@see JobExecution::$startTime} to {@see JobExecution::$endTime}.
+     * Returns null until the job execution has started and ended.
      */
-    public function getDuration(): DateInterval
+    public function getDuration(): DateInterval|null
     {
-        $now = new DateTime();
-        $start = $this->startTime ?: $now;
-        $end = $this->endTime ?: $now;
+        if ($this->startTime === null || $this->endTime === null) {
+            return null;
+        }
 
-        return $start->diff($end);
+        return $this->startTime->diff($this->endTime);
     }
 
     /**

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Yokai\Batch\Tests\Job\Item\Writer;
 
 use PHPUnit\Framework\TestCase;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
 use Yokai\Batch\Job\Item\Writer\TransformingWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
@@ -24,7 +26,11 @@ final class TransformingWriterTest extends TestCase
             $debugWriter = new TestDebugWriter($innerWriter = new InMemoryWriter()),
         );
 
-        $writer->setJobExecution(JobExecution::createRoot('123', 'test.transforming_writer'));
+        $writer->setJobExecution(
+            JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
         $writer->flush();
@@ -47,7 +53,11 @@ final class TransformingWriterTest extends TestCase
             $debugWriter = new TestDebugWriter($innerWriter = new InMemoryWriter()),
         );
 
-        $writer->setJobExecution($execution = JobExecution::createRoot('123', 'test.transforming_writer'));
+        $writer->setJobExecution(
+            $execution = JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            ))
+        );
         $writer->initialize();
         $writer->write(['one', 'two', 'three']);
         $writer->flush();

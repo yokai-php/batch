@@ -7,6 +7,7 @@ namespace Yokai\Batch\Tests\Job\Item\Writer;
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\Job\Item\Writer\ConditionalWriter;
 use Yokai\Batch\JobExecution;
+use Yokai\Batch\Logger\NullJobExecutionLogger;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
 
@@ -19,7 +20,9 @@ final class ConditionalWriterTest extends TestCase
             $debugWriter = new TestDebugWriter($memoryWriter = new InMemoryWriter()),
         );
 
-        $writer->setJobExecution(JobExecution::createRoot('123', 'test.conditional_writer'));
+        $writer->setJobExecution(
+            JobExecution::createRoot('123', 'test.conditional_writer', new NullJobExecutionLogger())
+        );
         $writer->initialize();
         $writer->write([1, 2, 3, 4, 5]);
         $writer->write([6, 7, 8]);
@@ -37,7 +40,9 @@ final class ConditionalWriterTest extends TestCase
             $debugWriter = new TestDebugWriter($memoryWriter = new InMemoryWriter()),
         );
 
-        $writer->setJobExecution(JobExecution::createRoot('123', 'test.conditional_writer'));
+        $writer->setJobExecution(
+            JobExecution::createRoot('123', 'test.conditional_writer', new NullJobExecutionLogger())
+        );
         $writer->initialize();
         $writer->write([1, 2, 3, 4, 5]);
         $writer->write([6, 7, 8]);

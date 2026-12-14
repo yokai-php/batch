@@ -6,6 +6,7 @@ namespace Yokai\Batch\Tests\Launcher;
 
 use PHPUnit\Framework\TestCase;
 use Yokai\Batch\BatchStatus;
+use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Factory\JobExecutionFactory;
 use Yokai\Batch\Factory\JobExecutionLoggerFactory\InMemoryJobExecutionLoggerFactory;
 use Yokai\Batch\Factory\JobExecutionParametersBuilder\NullJobExecutionParametersBuilder;
@@ -28,7 +29,8 @@ final class SimpleJobLauncherTest extends TestCase
                 new JobExecutionFactory(
                     new SequenceJobExecutionIdGenerator(['123']),
                     new NullJobExecutionParametersBuilder(),
-                    new InMemoryJobExecutionLoggerFactory(),
+                    new InMemoryJobExecutionLoggerFactory(new SystemClock()),
+                    new SystemClock(),
                 ),
                 $jobExecutionStorage = new InMemoryJobExecutionStorage(),
             ),
@@ -36,6 +38,7 @@ final class SimpleJobLauncherTest extends TestCase
                 JobRegistry::fromJobArray(['phpunit' => $job]),
                 $jobExecutionStorage,
                 null,
+                new SystemClock(),
             ),
         );
 
