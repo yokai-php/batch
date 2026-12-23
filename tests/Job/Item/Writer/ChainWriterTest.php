@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\Writer\ChainWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
@@ -40,6 +41,23 @@ final class ChainWriterTest extends TestCase
             $decorated->assertWasUsed();
             $decorated->assertWasTerminatedWith(BatchStatus::Failed);
         }
+    }
+
+    public function testEveryWriterReadsTheWholeBatch(): void
+    {
+        $writer = new ChainWriter([$writer1 = new InMemoryWriter(), $writer2 = new InMemoryWriter()]);
+        $writer->setJobExecution(self::execution());
+        $writer->initialize();
+
+        $items = new ItemBatch();
+        $items->add(250, 'a');
+        $items->add(250, 'b');
+        $writer->write($items);
+
+        self::assertSame([['a', 'b']], $writer1->getBatchItems());
+        self::assertSame([[250, 250]], $writer1->getBatchIndexes());
+        self::assertSame([['a', 'b']], $writer2->getBatchItems());
+        self::assertSame([[250, 250]], $writer2->getBatchIndexes());
     }
 
     public function testTerminateEveryWriterWhenOneFailsAfterSuccess(): void

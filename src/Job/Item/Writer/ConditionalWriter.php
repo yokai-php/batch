@@ -8,6 +8,7 @@ use Closure;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
 use Yokai\Batch\Job\Item\InitializableInterface;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\Item\TerminableInterface;
 use Yokai\Batch\Job\JobExecutionAwareInterface;
@@ -35,16 +36,20 @@ final class ConditionalWriter implements
     ) {
     }
 
+    /**
+     * The writer receives an {@see ItemBatch} of the kept items, with the keys they had in the provided items.
+     */
     public function write(iterable $items): void
     {
-        $keptItems = [];
-        foreach ($items as $item) {
+        $keptItems = new ItemBatch();
+        /** @var int|string $index */
+        foreach ($items as $index => $item) {
             if (($this->shouldWrite)($item, $this->jobExecution)) {
-                $keptItems[] = $item;
+                $keptItems->add($index, $item);
             }
         }
 
-        if ($keptItems === []) {
+        if (\count($keptItems) === 0) {
             return;
         }
 

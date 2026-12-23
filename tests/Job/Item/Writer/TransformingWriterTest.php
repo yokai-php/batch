@@ -10,11 +10,14 @@ use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
+use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\Processor\CallbackProcessor;
 use Yokai\Batch\Job\Item\Processor\NullProcessor;
+use Yokai\Batch\Job\Item\Reader\StaticIterableReader;
 use Yokai\Batch\Job\Item\Writer\TransformingWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\InMemoryJobExecutionLogger;
+use Yokai\Batch\Storage\NullJobExecutionStorage;
 use Yokai\Batch\Test\Job\Item\Processor\TestDebugProcessor;
 use Yokai\Batch\Test\Job\Item\Writer\InMemoryWriter;
 use Yokai\Batch\Test\Job\Item\Writer\TestDebugWriter;
@@ -72,6 +75,7 @@ final class TransformingWriterTest extends TestCase
         $debugWriter->assertWasConfigured();
         $debugWriter->assertWasNotUsed(true, true);
         self::assertSame([], $innerWriter->getItems());
+        // provided with a list, the index is the position in the list
         self::assertCount(3, $warnings = $execution->getWarnings());
         self::assertSame('Skipped for test purpose', $warnings[0]->getMessage());
         self::assertSame(['itemIndex' => 0, 'item' => 'one'], $warnings[0]->getContext());
@@ -83,6 +87,41 @@ final class TransformingWriterTest extends TestCase
         self::assertStringContainsString('Skipping item in writer transformation 0.', $logs);
         self::assertStringContainsString('Skipping item in writer transformation 1.', $logs);
         self::assertStringContainsString('Skipping item in writer transformation 2.', $logs);
+    }
+
+    public function testSkipItemsReportsTheReadIndexInAnItemJob(): void
+    {
+        $job = new ItemJob(
+            100,
+            new StaticIterableReader(\range(0, 299)),
+            new NullProcessor(),
+            new TransformingWriter(
+                new CallbackProcessor(fn(int $item) => match ($item) {
+                    250 => throw SkipItemException::onError($item, new RuntimeException('Cannot transform')),
+                    default => $item * 10,
+                }),
+                $innerWriter = new InMemoryWriter(),
+            ),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute(
+            $execution = JobExecution::createRoot('123', 'test.transforming_writer', new InMemoryJobExecutionLogger(
+                new SystemClock()
+            )),
+        );
+
+        self::assertCount(1, $warnings = $execution->getWarnings());
+        self::assertSame(250, $warnings[0]->getContext()['itemIndex']);
+        self::assertSame(250, $warnings[0]->getContext()['item']);
+        self::assertStringContainsString(
+            'Skipping item in writer transformation 250.',
+            $execution->getLogger()->getLogsContent(),
+        );
+        // transformed items keep their read index
+        [, , $lastBatchIndexes] = $innerWriter->getBatchIndexes();
+        self::assertSame([...\range(200, 249), ...\range(251, 299)], $lastBatchIndexes);
+        self::assertSame(299 * 10, $innerWriter->getItems()[298]);
     }
 
     public function testInvalidIndexType(): void

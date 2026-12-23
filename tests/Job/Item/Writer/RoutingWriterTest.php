@@ -14,6 +14,7 @@ use Traversable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Finder\ClassMapFinder;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\Writer\RoutingWriter;
 use Yokai\Batch\JobExecution;
 use Yokai\Batch\Logger\NullJobExecutionLogger;
@@ -120,6 +121,27 @@ final class RoutingWriterTest extends TestCase
 
         $failingWriter->assertWasTerminatedWith(BatchStatus::Completed);
         $otherWriter->assertWasTerminatedWith(BatchStatus::Failed);
+    }
+
+    public function testKeepIndexes(): void
+    {
+        $datesWriter = new InMemoryWriter();
+        $defaultWriter = new InMemoryWriter();
+        $writer = new RoutingWriter(new ClassMapFinder([DateTime::class => $datesWriter], $defaultWriter));
+        $writer->setJobExecution(JobExecution::createRoot('123456', 'testing', new NullJobExecutionLogger()));
+        $writer->initialize();
+
+        $items = new ItemBatch();
+        $items->add(250, $january = new DateTime('2021-01-01'));
+        $items->add('feb', '2021-02-01');
+        $items->add(250, $march = new DateTime('2021-03-01'));
+        $items->add(12, '2021-04-01');
+        $writer->write($items);
+
+        self::assertSame([[$january, $march]], $datesWriter->getBatchItems());
+        self::assertSame([[250, 250]], $datesWriter->getBatchIndexes());
+        self::assertSame([['2021-02-01', '2021-04-01']], $defaultWriter->getBatchItems());
+        self::assertSame([['feb', 12]], $defaultWriter->getBatchIndexes());
     }
 
     /**

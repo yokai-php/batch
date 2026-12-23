@@ -13,8 +13,10 @@ use RuntimeException;
 use Throwable;
 use Yokai\Batch\BatchStatus;
 use Yokai\Batch\Clock\SystemClock;
+use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\ExpandProcessedItem;
+use Yokai\Batch\Job\Item\ItemBatch;
 use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemReaderInterface;
@@ -334,6 +336,111 @@ final class ItemJobTest extends TestCase
         self::assertSame(3, $execution->getSummary()->get('read'));
         self::assertSame(3, $execution->getSummary()->get('processed'));
         self::assertSame(6, $execution->getSummary()->get('write'));
+    }
+
+    public function testWriteItemsWithTheirReadIndex(): void
+    {
+        $reader = function () {
+            yield 10 => 'ten';
+            yield 'eleven' => 'skipped';
+            yield 'twelve' => 'twelve';
+            yield '13' => 'thirteen';
+            yield 10 => 'ten again';
+            yield 14 => 'expanded';
+            yield 15 => 'fifteen';
+        };
+        $job = new ItemJob(
+            3,
+            new CallbackReader($reader),
+            new CallbackProcessor(fn(string $item) => match ($item) {
+                'skipped' => throw SkipItemException::justSkip($item),
+                'expanded' => new ExpandProcessedItem(['expanded 1', 'expanded 2', 'expanded 3']),
+                default => $item,
+            }),
+            $writer = new TestDebugWriter($inner = new InMemoryWriter()),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute($execution = self::execution());
+
+        // every item is written, with the index it had in the reader, even repeated, even expanded
+        self::assertSame(
+            [
+                ['ten', 'twelve', 'thirteen'],
+                ['ten again', 'expanded 1', 'expanded 2'],
+                ['expanded 3', 'fifteen'],
+            ],
+            $inner->getBatchItems(),
+        );
+        self::assertSame([[10, 'twelve', '13'], [10, 14, 14], [14, 15]], $inner->getBatchIndexes());
+        self::assertSame(8, $execution->getSummary()->get('write'));
+    }
+
+    public function testItemJobWritesAnItemBatch(): void
+    {
+        $batches = [];
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader([1, 2, 3]),
+            new NullProcessor(),
+            new CallbackWriter(function (iterable $items) use (&$batches) {
+                $batches[] = $items;
+            }),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute(self::execution());
+
+        self::assertCount(2, $batches);
+        self::assertInstanceOf(ItemBatch::class, $batches[0]);
+        self::assertInstanceOf(ItemBatch::class, $batches[1]);
+        // a new batch each time: the writer may keep it
+        self::assertSame([1, 2], \iterator_to_array($batches[0], false));
+        self::assertSame([3], \iterator_to_array($batches[1], false));
+    }
+
+    public function testWriteCountIsTheNumberOfItemsGivenToTheWriter(): void
+    {
+        $job = new ItemJob(
+            2,
+            new StaticIterableReader([1, 2, 3]),
+            new NullProcessor(),
+            new CallbackWriter(function (ItemBatch $items) {
+                $items->add(99, 'added by the writer');
+            }),
+            new NullJobExecutionStorage(),
+        );
+
+        $job->execute($execution = self::execution());
+
+        self::assertSame(3, $execution->getSummary()->get('write'));
+    }
+
+    public function testInvalidReadIndexType(): void
+    {
+        $reader = function () {
+            yield null => 'item';
+        };
+        $job = new ItemJob(
+            2,
+            new CallbackReader($reader),
+            new NullProcessor(),
+            $writer = new TestDebugWriter(new InMemoryWriter()),
+            new NullJobExecutionStorage(),
+        );
+
+        try {
+            $job->execute(self::execution());
+            self::fail('The job should have failed');
+        } catch (UnexpectedValueException $error) {
+            self::assertSame(
+                'The item reader must yield int or string keys, the index of each item.'
+                . ' Expecting argument to be string|int, but got null.',
+                $error->getMessage(),
+            );
+        }
+
+        $writer->assertWasNotUsed(true, true);
     }
 
     private static function execution(): JobExecution

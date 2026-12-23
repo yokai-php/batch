@@ -9,6 +9,8 @@ use Yokai\Batch\Exception\UnexpectedValueException;
 use Yokai\Batch\Job\Item\ElementConfiguratorTrait;
 use Yokai\Batch\Job\Item\Exception\SkipItemException;
 use Yokai\Batch\Job\Item\InitializableInterface;
+use Yokai\Batch\Job\Item\ItemBatch;
+use Yokai\Batch\Job\Item\ItemJob;
 use Yokai\Batch\Job\Item\ItemProcessorInterface;
 use Yokai\Batch\Job\Item\ItemWriterInterface;
 use Yokai\Batch\Job\Item\TerminableInterface;
@@ -35,9 +37,14 @@ final class TransformingWriter implements
     ) {
     }
 
+    /**
+     * Each transformed item keeps the key of its item, and a skipped item is reported with this key:
+     * in an {@see ItemJob}, it is the index of the item in the reader.
+     * Provided with a list, it is the position of the item in the list.
+     */
     public function write(iterable $items): void
     {
-        $transformedItems = [];
+        $transformedItems = new ItemBatch();
 
         foreach ($items as $index => $item) {
             if (!\is_string($index) && !\is_int($index)) {
@@ -45,7 +52,7 @@ final class TransformingWriter implements
             }
 
             try {
-                $transformedItems[] = $this->processor->process($item);
+                $transformedItems->add($index, $this->processor->process($item));
             } catch (SkipItemException $exception) {
                 $this->jobExecution->getLogger()->debug(
                     \sprintf('Skipping item in writer transformation %s.', $index),
@@ -61,7 +68,7 @@ final class TransformingWriter implements
             }
         }
 
-        if ($transformedItems !== []) {
+        if (\count($transformedItems) > 0) {
             $this->writer->write($transformedItems);
         }
     }
